@@ -998,3 +998,545 @@ async function decideFace(face) {
   if (!mine.length) { await send(`SHOW,KHONG CO LICH,${nm}`); toast(`<div>${esc(pt.name)} chưa có lịch uống thuốc.</div>`, 'warn'); }
   else if (anyTaken) { await send(`SHOW,${nm},DA CAP KHOANG NAY`); toast(`<div>${esc(pt.name)} đã được cấp thuốc trong khoảng giờ này.</div>`, 'warn'); }
   else if (anyDate) { await send(`SHOW,${nm},NGOAI KHUNG GIO`); toast(`<div>${esc(pt.name)}: hiện ngoài khoảng giờ uống.</div>`, 'warn'); }
+  else { await send(`SHOW,${nm},NGOAI NGAY UONG`); toast(`<div>${esc(pt.name)}: ngoài ngày uống đã đặt.</div>`, 'warn'); }
+}
+async function sync() {
+  if (!writer) return;
+  if (syncing) { syncAgain = true; return; }      // sửa lịch giữa lúc đang gửi: gửi lại ngay sau đó
+  syncing = true; initDone=false;
+  const syncGeneration=connectionGeneration;
+  const required = async command => {
+    if(syncGeneration!==connectionGeneration)throw new Error('Kết nối đã thay đổi trong lúc đồng bộ.');
+    if (!(await send(command))) throw new Error('Máy chưa xác nhận: ' + command.split(',')[0]);
+  };
+  try {
+  // Lock face dispensing while replacing schedules; retain today's taken records.
+  await required('CLR');
+  for (const p of db.patients) {                       // tên LCD lỗi thì bỏ qua, không dừng đồng bộ
+    await send(['NAME', p.faceId, ascii(p.name, 47)].join(','));
+    if(syncGeneration!==connectionGeneration)throw new Error('Kết nối đã thay đổi trong lúc đồng bộ.');
+  }
+  let k = 0, skipped = 0; const sentFaces = new Set();
+  for (const s of db.schedules) {
+    const p = patient(s.pid), m = med(s.mid);
+    if (!p || !m || !m.slot || !hasWindow(s) || !validDays(s)) { skipped++; continue; }
+    if (k >= 20) { con('Máy chứa tối đa 20 lịch, phần còn lại bị bỏ qua.'); break; }
+    const okAdd = await send(['ADDH', p.faceId, m.slot, minutesOf(s.from), minutesOf(s.to), dateNum(s.start), dateNum(s.end), ascii(p.name, 15), ascii(m.name, 19), ascii(s.dose, 11)].join(','));
+    if(syncGeneration!==connectionGeneration)throw new Error('Kết nối đã thay đổi trong lúc đồng bộ.');
+    if (okAdd) { k++; sentFaces.add(p.faceId); } else skipped++;                    // 1 lịch lỗi không làm hỏng cả đợt đồng bộ
+  }
+  const n = new Date();
+  await send(`TIME,${dayNum()},${n.getHours()},${n.getMinutes()},${n.getSeconds()}`);
+  await required('SAVE'); await send('STATUS');
+  listSeen = []; const listOk = await send('LIST');   // ESP/Mega cũ không hiểu LIST thì bỏ qua bước đối chiếu
+  if (listOk) machineFaces = [...new Set(listSeen)].sort((a,b)=>a-b);
+  const missing = listOk ? [...sentFaces].filter(f => !machineFaces.includes(f)) : [];
+  if (!listOk) con('Bỏ qua đối chiếu: Mega/ESP chưa hỗ trợ lệnh LIST (nạp lại firmware mới).');
+  else if (missing.length) toast(`<div><b>Web và Mega chưa khớp</b><br><span class="sub">Mega thiếu lịch cho Face ID: ${missing.join(', ')}</span></div>`, 'bad');
+  else if (sentFaces.size) toast(`<div><b>Web và Mega đã khớp</b><br><span class="sub">Mega có lịch cho Face ID: ${machineFaces.join(', ')}</span></div>`, 'ok');
+  initDone=true;
+  if (db.schedules.length && !k) toast('<div><b>Mega chưa nhận được lịch nào.</b><br><span class="sub">Xem khung log: dòng <code>&lt; ERR,...</code> ngay sau <code>&gt; ADDH,...</code> cho biết lý do.</span></div>','bad'); con(`Đồng bộ xong ${k} lịch và tên LCD${skipped ? `, bỏ qua ${skipped} lịch thiếu ngăn servo` : ''}.`);
+  } catch (e) {
+    con('Đồng bộ chưa hoàn tất: ' + e.message);
+    toast('<div>Gửi lịch chưa xong. Kiểm tra dây rồi ngắt và kết nối lại.</div>', 'bad');
+  } finally { syncing = false; if (syncAgain) { syncAgain = false; setTimeout(sync, 300); } }
+}
+function autoSync() { return; clearTimeout(syncTimer); syncTimer = setTimeout(sync, 800); }
+$('#connect-btn').onclick = connect; $('#wifi-btn').onclick = connectWifi;
+try { $('#esp-host').value=location.protocol==='http:' ? location.hostname : (localStorage.getItem('medicare_esp_host')||'192.168.4.1'); }
+catch(e){$('#esp-host').value='192.168.4.1';}
+$('#check-btn').onclick=()=>send('STATUS');$('#disconnect-btn').onclick=disconnect;
+$('#export-data').onclick=()=>{
+  const blob=new Blob([JSON.stringify({format:'medicare_windows_v2',data:db},null,2)],{type:'application/json'});
+function generateAISuggestions() {
+  const p = patient($('#ai-patient-select').value);
+  const text = plain(($('#ai-conditions-input').value || '') + ' ' + (p ? p.cond : ''));
+  if (!text.trim()) return alert('Chọn bệnh nhân hoặc nhập tình trạng bệnh.');
+  $('#ai-typing-indicator').classList.remove('hidden'); $('#ai-results').innerHTML = '';
+  setTimeout(() => {
+    $('#ai-typing-indicator').classList.add('hidden');
+    const hits = RULES.filter(r => r[0].some(k => text.includes(k))).map(r => med(db.medications.find(m => m.name === r[1])?.id)).filter(Boolean);
+    $('#ai-results').innerHTML = (hits.map(m => `<div class="ai-card"><b>${esc(m.name)}</b> <span class="tag">${esc(m.type)}</span><p class="sub">${esc(m.desc)}</p></div>`).join('')
+      || '<div class="empty-state"><i class="fas fa-robot"></i><p>Chưa tìm thấy thuốc phù hợp trong danh mục.</p></div>')
+      + '<p class="sub">Gợi ý chỉ mang tính tham khảo. Bác sĩ cần xác nhận trước khi kê lịch uống.</p>';
+  }, 700);
+}
+
+/* ---------- Render chung ---------- */
+function fillSelects() {
+  const keep = (sel, html) => { const v = sel.value; sel.innerHTML = html; if ([...sel.options].some(o => o.value === v)) sel.value = v; };
+  const pOpts = db.patients.map(p => `<option value="${p.id}">${esc(p.name)} (ID ${p.faceId})</option>`).join('');
+  keep($('#schedule-patient'), pOpts);
+  keep($('#schedule-patient-filter'), '<option value="all">Tất cả bệnh nhân</option>' + pOpts);
+  keep($('#ai-patient-select'), '<option value="">-- Chọn bệnh nhân --</option>' + pOpts);
+  keep($('#lcd-patient-select'), '<option value="">-- Chọn tên để thử LCD --</option>' + pOpts);
+  keep($('#schedule-medication'), db.medications.map(m => `<option value="${m.id}">${esc(m.name)} ${m.slot ? '(Ngăn ' + m.slot + ')' : '(chưa gán ngăn)'}</option>`).join(''));
+  keep($('#filter-medication-type'), '<option value="all">Tất cả loại thuốc</option>' + [...new Set(db.medications.map(m => m.type))].map(t => `<option>${esc(t)}</option>`).join(''));
+}
+function render() { fillSelects(); renderDash(); renderPatients(); renderMeds(); renderSchedules(); }
+function touch() { save(); render(); autoSync(); }
+
+/* ---------- Kết nối Arduino (Web Serial) ---------- */
+let port, writer, reader, ack = null, syncTimer = null, syncing = false, initDone = false, syncAgain = false, machineFaces = null, listSeen = [];
+let sendQueue = Promise.resolve(); const enc = new TextEncoder();
+let connectionGeneration=0, connecting=false;
+/* Không lưu số đo vào localStorage: dữ liệu cũ không được coi là hiện tại. */
+const ENV_STALE_MS = 8000;
+let environment = { connected:false, status:'offline', temp:null, humidity:null, alarm:false, lastPacket:0, started:0 };
+let environmentNotice = 'offline';
+function resetEnvironment(connected) {
+  environment = { connected, status:connected ? 'waiting' : 'offline', temp:null, humidity:null, alarm:false, lastPacket:0, started:Date.now() };
+  environmentNotice = connected ? 'waiting' : 'offline';
+  renderEnvironment();
+}
+function renderEnvironment() {
+  const e = environment;
+  const stale = e.connected && Date.now() - (e.lastPacket || e.started) > ENV_STALE_MS;
+  const state = !e.connected ? 'offline' : stale ? 'stale' : e.status;
+  const fresh = state === 'ok';
+  let title, detail;
+  if (state === 'offline') {
+    title = 'Chưa kết nối — chưa có số đo'; detail = 'Kết nối Wi-Fi hoặc USB với Mega để xem nhiệt độ và độ ẩm thực tế.';
+  } else if (state === 'stale') {
+    title = 'Mất cập nhật cảm biến'; detail = 'Quá 8 giây chưa có dữ liệu mới. Kiểm tra Wi-Fi/USB, UART và cảm biến; chưa xác định được điều kiện bảo quản hiện tại.';
+  } else if (state === 'error') {
+    title = 'Lỗi cảm biến — chưa có số đo hợp lệ'; detail = 'Không đọc được MKE-S14. Kiểm tra VCC, GND và chân tín hiệu D36; không coi đây là điều kiện bình thường.';
+  } else if (state === 'waiting') {
+    title = 'Đang chờ số đo cảm biến'; detail = 'Máy đọc MKE-S14 khoảng mỗi 2,5 giây. Nếu chờ lâu, bấm Kiểm tra máy.';
+  } else if (e.alarm) {
+    title = 'CẢNH BÁO BẢO QUẢN';
+    const reasons = [e.temp > 30 ? 'nhiệt độ trên 30°C' : '', e.humidity > 75 ? 'độ ẩm trên 75%' : ''].filter(Boolean);
+    detail = reasons.length ? 'Đang vượt ngưỡng: ' + reasons.join(' và ') + '. Còi bảo quản đang báo.'
+      : 'Còi vẫn báo cho đến khi cả nhiệt độ ≤29°C và độ ẩm ≤72%, tránh bật/tắt liên tục gần ngưỡng.';
+  } else {
+    title = 'Trong ngưỡng đã đặt'; detail = 'Số đo mới từ máy; cập nhật khoảng mỗi 2,5 giây.';
+  }
+  if (e.connected && !fresh && e.alarm) detail += ' Cảnh báo trước đó vẫn đang được giữ; chưa xác nhận đã hết vượt ngưỡng.';
+  $('#storage-temperature').textContent = fresh ? e.temp.toFixed(1) + ' °C' : '— °C';
+  $('#storage-humidity').textContent = fresh ? e.humidity.toFixed(1) + ' %' : '— %';
+  $('#storage-status').textContent = title;
+  $('#storage-detail').textContent = detail;
+  $('#storage-panel').className = 'storage-panel ' + ((e.connected && e.alarm) || state === 'error' ? 'bad' : fresh ? 'ok' : 'waiting');
+  $('#device-environment').textContent = 'MKE-S14: ' + title + (fresh ? ` · ${e.temp.toFixed(1)}°C · ${e.humidity.toFixed(1)}%` : '') + '. ' + detail;
+  const notice = state + (e.alarm ? ':alarm' : '');
+  if (notice !== environmentNotice) {
+    const previous = environmentNotice;
+    environmentNotice = notice;
+    if (state === 'offline' || state === 'waiting') return;
+    if (state === 'error' || state === 'stale') toast(`<div><b>${esc(title)}</b><br><span class="sub">${esc(detail)}</span></div>`, e.alarm || state === 'error' ? 'bad' : 'warn');
+    else if (e.alarm) toast('<div><b>Cảnh báo bảo quản thuốc</b><br><span class="sub">' + esc(detail) + '</span></div>', 'bad');
+    else if (previous.includes('alarm') || previous.startsWith('error') || previous.startsWith('stale')) toast('<div><b>Cảm biến đã có số đo hợp lệ, trong ngưỡng đã đặt</b></div>', 'ok');
+  }
+}
+function receiveEnvironment(parts) {
+  if (!environment.connected) return;
+  const e = environment, status = parts[1], flag = parts[4];
+  const temp = Number(parts[2]), humidity = Number(parts[3]);
+  const valid = parts.length === 5 && parts[2] !== '' && parts[3] !== '' && Number.isFinite(temp) && Number.isFinite(humidity)
+    && temp >= 0 && temp <= 50 && humidity >= 0 && humidity <= 100 && (flag === '0' || flag === '1');
+  e.lastPacket = Date.now();
+  if (status === 'OK' && valid) {
+    e.status = 'ok'; e.temp = temp; e.humidity = humidity;
+    // Giữ cảnh báo qua lỗi đọc; chỉ dữ liệu hợp lệ dưới cả hai ngưỡng hồi phục mới được xóa.
+    e.alarm = flag === '1' || temp > 30 || humidity > 75 || (e.alarm && !(temp <= 29 && humidity <= 72));
+  } else {
+    e.status = status === 'WAIT' ? 'waiting' : 'error';
+    e.temp = null; e.humidity = null; e.alarm = e.alarm || flag === '1';
+  }
+  renderEnvironment();
+}
+setInterval(renderEnvironment, 1000);
+function con(t) {
+  const c = $('#serial-console');
+  if (c.dataset.i !== '1') { c.textContent = ''; c.dataset.i = '1'; }
+  let recent = c.textContent + t + '\n';
+  if (recent.length > 60000) {
+    recent = recent.slice(-60000);
+    const boundary = recent.indexOf('\n');
+    if (boundary >= 0) recent = recent.slice(boundary + 1);
+  }
+  c.textContent = recent; c.scrollTop = c.scrollHeight;
+}
+function setConn(ok) { $('#conn-badge').classList.toggle('off', !ok); $('#conn-text').textContent = ok ? 'Đã kết nối máy' : 'Chưa kết nối máy'; resetEnvironment(ok); }
+function send(line) {
+  const generation=connectionGeneration;
+  const job=()=>new Promise(res=>{
+    if (!writer || generation!==connectionGeneration) return res(false);
+    let done=false;
+    const finish=v=>{ if(done)return;done=true;clearTimeout(timer);if(ack===finish)ack=null;res(v); };
+    const timer=setTimeout(()=>{
+      finish(false); con('Hết thời gian chờ Mega. Kết quả lệnh chưa rõ; không tự gửi lại. Kiểm tra máy rồi kết nối lại.');
+      disconnect();
+    },70000);
+    ack=finish;
+    writer.write(enc.encode(line+'\n')).catch(e=>{con('Lỗi gửi: '+e.message);finish(false);disconnect();});
+    con('> '+line);
+  });
+  const queued=sendQueue.then(job,job);sendQueue=queued.catch(()=>false);return queued;
+}
+function onLine(l) {
+  if (!l) return;
+  if (l === 'OK' && ack) { const a = ack; ack = null; a(true); return; }
+  if (l.startsWith('ERR,') && ack) { const a = ack; ack = null; con('< ' + l); a(false); return; }
+  con('< ' + l);
+  const p = l.split(',');
+  if (p[0] === 'PROTO') {machineProtocol=p[1];return;}
+  if (p[0] === 'LIST') {listSeen.push(+p[1]);return;}
+  if (p[0] === 'ENV') { receiveEnvironment(p); return; }
+  if (p[0] === 'LCD' && p[1] === 'FAIL') {
+    toast('<div><b>Chưa tìm thấy LCD1602 I2C</b><br><span class="sub">Mega: SDA=20, SCL=21, VCC=5V, GND. Kiểm tra dây rồi bấm Kiểm tra máy.</span></div>', 'warn');
+  }
+  if (p[0] === 'BRIDGE' && p[1] === 'BUSY') {
+    con('ESP8266 đang được điều khiển bởi tab/máy khác. Ngắt kết nối ở máy đó trước.'); return;
+  }
+  if (p[0] === 'READY') {
+    const previouslySynced=initDone; initDone=false;
+    if (ack) {const current=ack;ack=null;current(false);}
+    resetEnvironment(!!writer);
+    if (writer) setTimeout(()=>{ if(writer) sendTime(); },2500);   // Mega vừa khởi động lại: gửi lại giờ
+  }
+  if (p[0] === 'STATUS') {
+    const clock = p[1] === '1', husky = p[2] === '1', n = +p[3], sn = clockText(+p[5]);
+    toast(`<div><b>Trạng thái máy</b><br><span class="sub">Giờ: ${clock ? 'đã đồng bộ' : 'CHƯA có'} · HuskyLens: ${husky ? 'OK' : 'LỖI'}<br>Lịch trong máy: ${n}${clock ? ' · Giờ máy: ' + sn : ''}</span></div>`, (!clock || !husky || n === 0) ? 'warn' : 'ok');
+  }
+  if (p[0] === 'HUSKY' && huskyState !== p[1]) {
+    huskyState = p[1];
+    toast(p[1] === 'OK' ? '<div><b>HuskyLens đã kết nối</b></div>'
+      : '<div><b>Không kết nối được HuskyLens</b><br><span class="sub">Kiểm tra dây SDA/SCL (chân 20, 21) và đặt Protocol Type = I2C</span></div>', p[1] === 'OK' ? 'ok' : 'bad');
+  }
+  if (p[0] === 'UNLEARNED') toast('<div><b>Thấy khuôn mặt nhưng chưa học</b><br><span class="sub">Trên HuskyLens: hướng camera vào mặt rồi nhấn nút Learn để gán ID</span></div>', 'warn');
+  if (p[0] === 'FACE') {
+    const pt = db.patients.find(x => x.faceId === +p[1]);
+    toast(pt ? `${avatar(pt)}<div><b>Đã nhận diện: ${esc(pt.name)}</b><br><span class="sub">Face ID ${p[1]}</span></div>`
+             : `<div><b>Máy nhận ra Face ID ${p[1]}</b><br><span class="sub">Chưa gán cho bệnh nhân nào trên web</span></div>`, pt ? 'info' : 'warn');
+    act(pt ? `Nhận diện khuôn mặt ${pt.name}` : `Nhận diện Face ID ${p[1]} (chưa gán bệnh nhân)`); save(); render();
+    decideFace(+p[1]);
+  }
+  if (p[0] === 'RESULT') {
+    const pt = db.patients.find(x => x.faceId === +p[1]), nm = pt ? pt.name : 'Face ID ' + p[1];
+    const M = {
+      OK: ['ok', `${nm}: máy đã nhả thuốc.`],
+      TAKEN: ['warn', `${nm} đã được cấp thuốc trong khoảng giờ này rồi.`],
+      LCDFAIL: ['bad', 'Chưa tìm thấy LCD. Kiểm tra dây và bấm Kiểm tra máy trước khi cấp thuốc.'],
+      LOGFULL: ['bad', 'Nhật ký cấp thuốc trong máy đã đầy. Máy dừng cấp mới, cần kiểm tra.'],
+      NOWINDOW: ['warn', `${nm}: hiện ngoài khoảng giờ uống đã đặt. Máy không nhả thuốc.`],
+      LOGFAULT: ['bad', 'Nhật ký trong Mega bị lỗi. Máy dừng cấp; kiểm tra trước khi sử dụng.'],
+      NODATE: ['warn', `Lịch của ${nm} chưa đến ngày bắt đầu hoặc đã hết hạn.`],
+      UNKNOWN: ['bad', `Máy chưa có lịch nào cho Face ID ${p[1]}. Máy đang có lịch cho Face ID: ${machineFaces && machineFaces.length ? machineFaces.join(', ') : 'chưa có'}. Face ID bệnh nhân phải trùng ID đã học trên HuskyLens.`],
+      NOCLOCK: ['bad', 'Máy chưa có giờ nên không nhả thuốc. Hãy kết nối lại.']
+    }[p[2]];
+    if (M) toast(`<div>${esc(M[1])}</div>`, M[0]);
+  }
+  if (p[0] === 'LOGH') {
+    const face = +p[1], slot = +p[2], fromMin=+p[3],toMin=+p[4],day=+p[5];
+    const pt = db.patients.find(x => x.faceId === face), m = db.medications.find(x => x.slot === slot);
+    db.log.push({ t: Date.now(), face, slot, fromMin,toMin,day }); db.log = db.log.slice(-300);
+    act(`Máy nhả ${m ? m.name : 'ngăn ' + slot} cho ${pt ? pt.name : 'Face ID ' + face}`); save(); render();
+  }
+}
+function connectionHint(t) { $('#conn-text').textContent=t; }
+async function initializeLink() {
+  if (!(await send('PING'))) throw new Error('ESP/USB đã nối nhưng Mega chưa trả lời. Kiểm tra D5/D6, Mega 16/17 và GND.');
+  setConn(true); initDone=true;
+  await sendTime();
+  await send('STATUS');
+  con('Đã kết nối. Web sẽ kiểm tra lịch và ra lệnh nhả thuốc khi máy nhận ra mặt.');
+}
+async function readLoop(serialPort, generation) {
+  const dec=new TextDecoder(); let buf='';
+  const ownReader=serialPort.readable.getReader(); reader=ownReader;
+  try {
+    for (;;) {
+      const {value,done}=await ownReader.read(); if(done)break;
+      if(generation!==connectionGeneration)break;
+      buf+=dec.decode(value,{stream:true});let i;
+      while((i=buf.indexOf('\n'))>=0){onLine(buf.slice(0,i).trim());buf=buf.slice(i+1);}
+      if(buf.length>4096)buf='';
+    }
+  } catch(e){ if(generation===connectionGeneration)con('USB: '+e.message); }
+  finally { try{ownReader.releaseLock();}catch(e){} }
+  if(generation===connectionGeneration)await disconnect();
+}
+async function connect() {
+  if(writer||connecting)return alert('Ngắt kết nối hiện tại trước.');
+  if(!('serial' in navigator))return alert('Mở file HTML bằng Chrome/Edge để dùng USB; hoặc dùng nút Wi-Fi.');
+  connecting=true;const generation=++connectionGeneration;
+  try {
+    port=await navigator.serial.requestPort();await port.open({baudRate:115200});
+    writer=port.writable.getWriter();readLoop(port,generation);
+    connectionHint('USB đã mở — đang chờ Mega');con('Chờ Mega khởi động...');
+    await new Promise(r=>setTimeout(r,3500));
+    if(generation!==connectionGeneration)return;
+    await initializeLink();
+  } catch(e){con('Kết nối chưa hoàn tất: '+e.message);await disconnect();}
+  finally{connecting=false;}
+}
+function normalizeHost(value) {
+  const raw=String(value||'').trim() || (location.protocol==='http:' ? location.hostname : '192.168.4.1');
+  const u=new URL(raw.includes('://')?raw:'http://'+raw);
+  if(u.username||u.password||!u.hostname||!['http:','https:','ws:','wss:'].includes(u.protocol))throw new Error('Địa chỉ không hợp lệ');
+  return u.hostname;
+}
+async function connectWifi() {
+  if(writer||connecting)return alert('Ngắt kết nối hiện tại trước.');
+  if(location.protocol==='https:')return alert('Mở http://192.168.4.1 trên Wi-Fi MediCare-Setup, hoặc mở file HTML trực tiếp. HTTPS chặn ws://.');
+  connecting=true;const generation=++connectionGeneration; let socket;
+  try {
+    const host=normalizeHost($('#esp-host').value);
+    try{localStorage.setItem('medicare_esp_host',host);}catch(e){}
+    con(`Đang kết nối ws://${host}:81 ...`);
+    socket=new WebSocket(`ws://${host}:81`);
+    socket.onmessage=ev=>{if(generation===connectionGeneration)String(ev.data).split('\n').forEach(l=>onLine(l.trim()));};
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{socket.close();reject(new Error('Không tới được ESP8266. Kiểm tra Wi-Fi/IP, VPN và quyền truy cập mạng cục bộ.'));},10000);
+      socket.onopen=()=>{clearTimeout(timer);resolve();};
+      socket.onerror=()=>{clearTimeout(timer);reject(new Error('Không kết nối được ESP8266.'));};
+      socket.onclose=()=>{clearTimeout(timer);reject(new Error('ESP8266 từ chối hoặc đã mất kết nối.'));};
+    });
+    const dec=new TextDecoder();
+    writer={write:u8=>{if(socket.readyState!==WebSocket.OPEN)return Promise.reject(new Error('WebSocket đã đóng'));socket.send(dec.decode(u8).replace(/\r?\n$/,''));return Promise.resolve();},releaseLock(){}};
+    reader=null;port={close:async()=>socket.close()};
+    socket.onclose=()=>{if(generation===connectionGeneration){con('Mất kết nối ESP8266.');disconnect();}};
+    connectionHint('Đã nối ESP8266 — đang kiểm tra Mega');
+    await initializeLink();
+  } catch(e){con(e.message);if(socket)socket.close();await disconnect();}
+  finally{connecting=false;}
+}
+async function disconnect() {
+  const oldPort=port,oldReader=reader,oldWriter=writer;
+  ++connectionGeneration;port=null;reader=null;writer=null;initDone=false;
+  clearTimeout(syncTimer);
+  if(ack){const finish=ack;ack=null;finish(false);}
+  setConn(false);
+  try{await oldReader?.cancel();}catch(e){}
+  try{oldWriter?.releaseLock();}catch(e){}
+  try{await oldPort?.close();}catch(e){}
+  con('Đã ngắt kết nối. Lệnh có kết quả chưa rõ sẽ không được tự gửi lại.');
+}
+const ALLOW_REPEAT = true;   // true = cho lấy lại nhiều lần trong một khoảng giờ (chế độ thử); false = mỗi khoảng giờ chỉ một lần
+async function sendTime() { const n=new Date(); return send(`TIME,${dayNum()},${n.getHours()},${n.getMinutes()},${n.getSeconds()}`); }
+setInterval(()=>{ if(writer && !ack) send('PING'); }, 10000);        // giữ cho Mega biết web còn mở
+setInterval(()=>{ if(writer && !ack) sendTime(); }, 60000);          // giữ đồng hồ Mega đúng
+async function decideFace(face) {
+  if (!writer) return;
+  const pt = db.patients.find(x => x.faceId === face);
+  if (!pt) { await send('SHOW,KHONG CO LICH,KIEM TRA FACE ID'); return; }
+  const nm = ascii(pt.name, 15);
+  const now = new Date(), day = dayNum(), minute = now.getHours()*60 + now.getMinutes();
+  const mine = db.schedules.filter(s => s.pid === pt.id);
+  const give = new Map(); let anyTaken = false, anyDate = false;
+  for (const s of mine) {
+    const m = med(s.mid); if (!m || !m.slot || !hasWindow(s)) continue;
+    if (inDates(s, day) || (s.from > s.to && inDates(s, day-1))) anyDate = true;
+    const anchor = windowOccurrence(s, day, minute); if (anchor === null) continue;
+    const done = db.log.some(l => l.face===face && l.slot===m.slot && l.fromMin===minutesOf(s.from) && l.toMin===minutesOf(s.to) && l.day===anchor);
+    if (done && !ALLOW_REPEAT) { anyTaken = true; continue; }
+    if (!give.has(m.slot)) give.set(m.slot, {s, m, anchor});
+  }
+  if (give.size) {
+    const slots = [...give.keys()].sort().join('+');
+    if (await send(`GIVE,${slots},${nm}`)) {
+      give.forEach(({s, m, anchor}) => {
+        db.log.push({ t: Date.now(), face, slot: m.slot, fromMin: minutesOf(s.from), toMin: minutesOf(s.to), day: anchor });
+        act(`Máy nhả ${m.name} cho ${pt.name}`);
+      });
+      db.log = db.log.slice(-300); save(); render();
+      toast(`<div>${esc(pt.name)}: đến giờ uống, máy đang nhả thuốc.</div>`, 'ok');
+    } else toast('<div>Gửi lệnh nhả thuốc không thành công. Kiểm tra kết nối.</div>', 'bad');
+    return;
+  }
+  if (!mine.length) { await send(`SHOW,KHONG CO LICH,${nm}`); toast(`<div>${esc(pt.name)} chưa có lịch uống thuốc.</div>`, 'warn'); }
+  else if (anyTaken) { await send(`SHOW,${nm},DA CAP KHOANG NAY`); toast(`<div>${esc(pt.name)} đã được cấp thuốc trong khoảng giờ này.</div>`, 'warn'); }
+  else if (anyDate) { await send(`SHOW,${nm},NGOAI KHUNG GIO`); toast(`<div>${esc(pt.name)}: hiện ngoài khoảng giờ uống.</div>`, 'warn'); }
+  else { await send(`SHOW,${nm},NGOAI NGAY UONG`); toast(`<div>${esc(pt.name)}: ngoài ngày uống đã đặt.</div>`, 'warn'); }
+}
+async function sync() {
+  if (!writer) return;
+  if (syncing) { syncAgain = true; return; }      // sửa lịch giữa lúc đang gửi: gửi lại ngay sau đó
+  syncing = true; initDone=false;
+  const syncGeneration=connectionGeneration;
+  const required = async command => {
+    if(syncGeneration!==connectionGeneration)throw new Error('Kết nối đã thay đổi trong lúc đồng bộ.');
+    if (!(await send(command))) throw new Error('Máy chưa xác nhận: ' + command.split(',')[0]);
+  };
+  try {
+  // Lock face dispensing while replacing schedules; retain today's taken records.
+  await required('CLR');
+  for (const p of db.patients) {                       // tên LCD lỗi thì bỏ qua, không dừng đồng bộ
+    await send(['NAME', p.faceId, ascii(p.name, 47)].join(','));
+    if(syncGeneration!==connectionGeneration)throw new Error('Kết nối đã thay đổi trong lúc đồng bộ.');
+  }
+  let k = 0, skipped = 0; const sentFaces = new Set();
+  for (const s of db.schedules) {
+    const p = patient(s.pid), m = med(s.mid);
+    if (!p || !m || !m.slot || !hasWindow(s) || !validDays(s)) { skipped++; continue; }
+    if (k >= 20) { con('Máy chứa tối đa 20 lịch, phần còn lại bị bỏ qua.'); break; }
+    const okAdd = await send(['ADDH', p.faceId, m.slot, minutesOf(s.from), minutesOf(s.to), dateNum(s.start), dateNum(s.end), ascii(p.name, 15), ascii(m.name, 19), ascii(s.dose, 11)].join(','));
+    if(syncGeneration!==connectionGeneration)throw new Error('Kết nối đã thay đổi trong lúc đồng bộ.');
+    if (okAdd) { k++; sentFaces.add(p.faceId); } else skipped++;                    // 1 lịch lỗi không làm hỏng cả đợt đồng bộ
+  }
+  const n = new Date();
+  await send(`TIME,${dayNum()},${n.getHours()},${n.getMinutes()},${n.getSeconds()}`);
+  await required('SAVE'); await send('STATUS');
+  listSeen = []; const listOk = await send('LIST');   // ESP/Mega cũ không hiểu LIST thì bỏ qua bước đối chiếu
+  if (listOk) machineFaces = [...new Set(listSeen)].sort((a,b)=>a-b);
+  const missing = listOk ? [...sentFaces].filter(f => !machineFaces.includes(f)) : [];
+  if (!listOk) con('Bỏ qua đối chiếu: Mega/ESP chưa hỗ trợ lệnh LIST (nạp lại firmware mới).');
+  else if (missing.length) toast(`<div><b>Web và Mega chưa khớp</b><br><span class="sub">Mega thiếu lịch cho Face ID: ${missing.join(', ')}</span></div>`, 'bad');
+  else if (sentFaces.size) toast(`<div><b>Web và Mega đã khớp</b><br><span class="sub">Mega có lịch cho Face ID: ${machineFaces.join(', ')}</span></div>`, 'ok');
+  initDone=true;
+  if (db.schedules.length && !k) toast('<div><b>Mega chưa nhận được lịch nào.</b><br><span class="sub">Xem khung log: dòng <code>&lt; ERR,...</code> ngay sau <code>&gt; ADDH,...</code> cho biết lý do.</span></div>','bad'); con(`Đồng bộ xong ${k} lịch và tên LCD${skipped ? `, bỏ qua ${skipped} lịch thiếu ngăn servo` : ''}.`);
+  } catch (e) {
+    con('Đồng bộ chưa hoàn tất: ' + e.message);
+    toast('<div>Gửi lịch chưa xong. Kiểm tra dây rồi ngắt và kết nối lại.</div>', 'bad');
+  } finally { syncing = false; if (syncAgain) { syncAgain = false; setTimeout(sync, 300); } }
+}
+function autoSync() { return; clearTimeout(syncTimer); syncTimer = setTimeout(sync, 800); }
+$('#connect-btn').onclick = connect; $('#wifi-btn').onclick = connectWifi;
+try { $('#esp-host').value=location.protocol==='http:' ? location.hostname : (localStorage.getItem('medicare_esp_host')||'192.168.4.1'); }
+catch(e){$('#esp-host').value='192.168.4.1';}
+$('#check-btn').onclick=()=>send('STATUS');$('#disconnect-btn').onclick=disconnect;
+$('#export-data').onclick=()=>{
+  const blob=new Blob([JSON.stringify({format:'medicare_windows_v2',data:db},null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='medicare_backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+$('#import-data').onclick=()=>$('#import-file').click();
+$('#import-file').onchange=async ev=>{
+  const file=ev.target.files[0];if(!file)return;
+  try{
+    if(writer||connecting)throw new Error('Ngắt kết nối máy trước khi nhập dữ liệu.');
+    if(file.size>8*1024*1024)throw new Error('File quá lớn.');
+    const parsed=JSON.parse(await file.text());const data=parsed.data||parsed;
+    if(!data || !['patients','medications','schedules','log','acts'].every(k=>Array.isArray(data[k])))throw new Error('Sai định dạng dữ liệu MediCare.');
+    if(!data.patients.every(p=>typeof p.id==='string' && /^[a-zA-Z0-9_-]+$/.test(p.id) && typeof p.name==='string' && Number.isInteger(p.faceId)&&p.faceId>0&&p.faceId<256))throw new Error('Danh sách bệnh nhân không hợp lệ.');
+    if(!data.medications.every(m=>typeof m.id==='string' && /^[a-zA-Z0-9_-]+$/.test(m.id) && typeof m.name==='string' && Number.isInteger(m.slot)&&m.slot>=0&&m.slot<=6))throw new Error('Danh sách thuốc không hợp lệ.');
+    if(!data.schedules.every(s=>typeof s.id==='string' && /^[a-zA-Z0-9_-]+$/.test(s.id) && (hasWindow(s)||(Array.isArray(s.sess)&&s.sess.length===4&&s.sess.every(x=>typeof x==='boolean')))&&data.patients.some(p=>p.id===s.pid)&&data.medications.some(m=>m.id===s.mid)))throw new Error('Lịch uống không hợp lệ.');
+    if(!data.patients.every(p=>Number.isInteger(p.age)&&p.age>=0&&p.age<=150&&['gender','phone','cond'].every(k=>typeof p[k]==='string')&&(!p.photo||/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.photo))))throw new Error('Tuổi hoặc ảnh bệnh nhân không hợp lệ.');
+    if(!data.schedules.every(s=>validDays(s)&&typeof s.dose==='string'))throw new Error('Ngày uống không hợp lệ.');
+    if(!data.log.every(x=>Number.isFinite(x.t)&&x.t>=0&&x.t<8640000000000000&&Number.isInteger(x.face)&&Number.isInteger(x.slot)&&
+      (Number.isInteger(x.sess)||(Number.isInteger(x.fromMin)&&x.fromMin>=0&&x.fromMin<1440&&Number.isInteger(x.toMin)&&x.toMin>=0&&x.toMin<1440&&Number.isInteger(x.day)&&x.day>0))))throw new Error('Nhật ký không hợp lệ.');
+    if(!data.acts.every(x=>Number.isFinite(x.t)&&x.t>=0&&x.t<8640000000000000&&typeof x.text==='string'))throw new Error('Lịch sử không hợp lệ.');
+    if(!confirm('Thay dữ liệu trong trình duyệt bằng file này? Chưa gửi xuống Mega.'))return;
+    db=data;save();render();con('Đã nhập. Kết nối máy để tự gửi lịch.');
+  }catch(e){alert('Không nhập được: '+e.message);}finally{ev.target.value='';}
+};
+$('#lcd-test-btn').onclick = async () => {
+  if (syncing) return alert('Chờ đồng bộ xong rồi thử LCD.');
+  const p = patient($('#lcd-patient-select').value);
+  if (!p) return alert('Chọn bệnh nhân để thử tên trên LCD.');
+  if (!writer) return alert('Kết nối với Mega (USB hoặc WiFi) trước.');
+  const ok = await send(['LCDTEST', p.faceId, ascii(p.name, 47)].join(','));
+  toast(ok ? `<div>LCD hiện tên ${esc(p.name)} trong 3 giây, sau đó hiện “VUI LONG” / “LAY THUOC”. Lệnh thử không mở servo hay bật đèn/còi.</div>`
+           : '<div>Thử LCD chưa thành công. Kiểm tra dây và bấm Kiểm tra máy.</div>', ok ? 'ok' : 'bad');
+};
+
+/* ---------- Thông báo ---------- */
+let huskyState = '';
+function toast(html, kind) {
+  let box = $('#toasts'); if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
+  const t = document.createElement('div'); t.className = 'toast ' + (kind || 'info'); t.innerHTML = html; box.appendChild(t);
+  setTimeout(() => t.remove(), 7000);
+}
+
+/* ---------- Ảnh khuôn mặt bệnh nhân ---------- */
+const NOPHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#dfe9ec"/><circle cx="48" cy="38" r="17" fill="#9db3ba"/><path d="M14 96c2-22 16-32 34-32s32 10 34 32z" fill="#9db3ba"/></svg>');
+let photoData = '', camStream = null;
+const avatar = p => `<img class="ph" src="${p.photo || NOPHOTO}" alt="">`;
+function setPhoto(d) { photoData = d; $('#photo-preview').src = d || NOPHOTO; }
+function setPhotoFrom(src, w, h) {                       // cắt vuông giữa ảnh, thu về 200x200 để nhẹ bộ nhớ
+  const c = document.createElement('canvas'); c.width = c.height = 200;
+  const m = Math.min(w, h); c.getContext('2d').drawImage(src, (w - m) / 2, (h - m) / 2, m, m, 0, 0, 200, 200);
+  setPhoto(c.toDataURL('image/jpeg', 0.8));
+}
+function stopCam() { camStream?.getTracks().forEach(t => t.stop()); camStream = null; $('#cam-box').classList.add('hidden'); }
+$('#photo-pick').onclick = () => $('#photo-file').click();
+$('#photo-file').onchange = e => {
+  const f = e.target.files[0]; if (!f) return; const img = new Image();
+  img.onload = () => { setPhotoFrom(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(img.src); };
+  img.src = URL.createObjectURL(f); e.target.value = '';
+};
+$('#photo-cam').onclick = async () => {
+  if(!navigator.mediaDevices?.getUserMedia)return alert('Trình duyệt không cho dùng webcam trên HTTP. Dùng Chọn ảnh từ máy; nhận diện khuôn mặt vẫn do HuskyLens thực hiện.');
+  try { camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+    $('#cam-video').srcObject = camStream; $('#cam-box').classList.remove('hidden'); }
+  catch (e) { alert('Không mở được webcam: ' + e.message); }
+};
+$('#photo-snap').onclick = () => { const v = $('#cam-video'); setPhotoFrom(v, v.videoWidth, v.videoHeight); stopCam(); };
+$('#photo-clear').onclick = () => setPhoto('');
+render();
+
+setInterval(renderDash, 30000);
+</script>
+</body>
+</html>
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='medicare_backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+$('#import-data').onclick=()=>$('#import-file').click();
+$('#import-file').onchange=async ev=>{
+  const file=ev.target.files[0];if(!file)return;
+  try{
+    if(writer||connecting)throw new Error('Ngắt kết nối máy trước khi nhập dữ liệu.');
+    if(file.size>8*1024*1024)throw new Error('File quá lớn.');
+    const parsed=JSON.parse(await file.text());const data=parsed.data||parsed;
+    if(!data || !['patients','medications','schedules','log','acts'].every(k=>Array.isArray(data[k])))throw new Error('Sai định dạng dữ liệu MediCare.');
+    if(!data.patients.every(p=>typeof p.id==='string' && /^[a-zA-Z0-9_-]+$/.test(p.id) && typeof p.name==='string' && Number.isInteger(p.faceId)&&p.faceId>0&&p.faceId<256))throw new Error('Danh sách bệnh nhân không hợp lệ.');
+    if(!data.medications.every(m=>typeof m.id==='string' && /^[a-zA-Z0-9_-]+$/.test(m.id) && typeof m.name==='string' && Number.isInteger(m.slot)&&m.slot>=0&&m.slot<=6))throw new Error('Danh sách thuốc không hợp lệ.');
+    if(!data.schedules.every(s=>typeof s.id==='string' && /^[a-zA-Z0-9_-]+$/.test(s.id) && (hasWindow(s)||(Array.isArray(s.sess)&&s.sess.length===4&&s.sess.every(x=>typeof x==='boolean')))&&data.patients.some(p=>p.id===s.pid)&&data.medications.some(m=>m.id===s.mid)))throw new Error('Lịch uống không hợp lệ.');
+    if(!data.patients.every(p=>Number.isInteger(p.age)&&p.age>=0&&p.age<=150&&['gender','phone','cond'].every(k=>typeof p[k]==='string')&&(!p.photo||/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.photo))))throw new Error('Tuổi hoặc ảnh bệnh nhân không hợp lệ.');
+    if(!data.schedules.every(s=>validDays(s)&&typeof s.dose==='string'))throw new Error('Ngày uống không hợp lệ.');
+    if(!data.log.every(x=>Number.isFinite(x.t)&&x.t>=0&&x.t<8640000000000000&&Number.isInteger(x.face)&&Number.isInteger(x.slot)&&
+      (Number.isInteger(x.sess)||(Number.isInteger(x.fromMin)&&x.fromMin>=0&&x.fromMin<1440&&Number.isInteger(x.toMin)&&x.toMin>=0&&x.toMin<1440&&Number.isInteger(x.day)&&x.day>0))))throw new Error('Nhật ký không hợp lệ.');
+    if(!data.acts.every(x=>Number.isFinite(x.t)&&x.t>=0&&x.t<8640000000000000&&typeof x.text==='string'))throw new Error('Lịch sử không hợp lệ.');
+    if(!confirm('Thay dữ liệu trong trình duyệt bằng file này? Chưa gửi xuống Mega.'))return;
+    db=data;save();render();con('Đã nhập. Kết nối máy để tự gửi lịch.');
+  }catch(e){alert('Không nhập được: '+e.message);}finally{ev.target.value='';}
+};
+$('#lcd-test-btn').onclick = async () => {
+  if (syncing) return alert('Chờ đồng bộ xong rồi thử LCD.');
+  const p = patient($('#lcd-patient-select').value);
+  if (!p) return alert('Chọn bệnh nhân để thử tên trên LCD.');
+  if (!writer) return alert('Kết nối với Mega (USB hoặc WiFi) trước.');
+  const ok = await send(['LCDTEST', p.faceId, ascii(p.name, 47)].join(','));
+  toast(ok ? `<div>LCD hiện tên ${esc(p.name)} trong 3 giây, sau đó hiện “VUI LONG” / “LAY THUOC”. Lệnh thử không mở servo hay bật đèn/còi.</div>`
+           : '<div>Thử LCD chưa thành công. Kiểm tra dây và bấm Kiểm tra máy.</div>', ok ? 'ok' : 'bad');
+};
+
+/* ---------- Thông báo ---------- */
+let huskyState = '';
+function toast(html, kind) {
+  let box = $('#toasts'); if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
+  const t = document.createElement('div'); t.className = 'toast ' + (kind || 'info'); t.innerHTML = html; box.appendChild(t);
+  setTimeout(() => t.remove(), 7000);
+}
+
+/* ---------- Ảnh khuôn mặt bệnh nhân ---------- */
+const NOPHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#dfe9ec"/><circle cx="48" cy="38" r="17" fill="#9db3ba"/><path d="M14 96c2-22 16-32 34-32s32 10 34 32z" fill="#9db3ba"/></svg>');
+let photoData = '', camStream = null;
+const avatar = p => `<img class="ph" src="${p.photo || NOPHOTO}" alt="">`;
+function setPhoto(d) { photoData = d; $('#photo-preview').src = d || NOPHOTO; }
+function setPhotoFrom(src, w, h) {                       // cắt vuông giữa ảnh, thu về 200x200 để nhẹ bộ nhớ
+  const c = document.createElement('canvas'); c.width = c.height = 200;
+  const m = Math.min(w, h); c.getContext('2d').drawImage(src, (w - m) / 2, (h - m) / 2, m, m, 0, 0, 200, 200);
+  setPhoto(c.toDataURL('image/jpeg', 0.8));
+}
+function stopCam() { camStream?.getTracks().forEach(t => t.stop()); camStream = null; $('#cam-box').classList.add('hidden'); }
+$('#photo-pick').onclick = () => $('#photo-file').click();
+$('#photo-file').onchange = e => {
+  const f = e.target.files[0]; if (!f) return; const img = new Image();
+  img.onload = () => { setPhotoFrom(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(img.src); };
+  img.src = URL.createObjectURL(f); e.target.value = '';
+};
+$('#photo-cam').onclick = async () => {
+  if(!navigator.mediaDevices?.getUserMedia)return alert('Trình duyệt không cho dùng webcam trên HTTP. Dùng Chọn ảnh từ máy; nhận diện khuôn mặt vẫn do HuskyLens thực hiện.');
+  try { camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+    $('#cam-video').srcObject = camStream; $('#cam-box').classList.remove('hidden'); }
+  catch (e) { alert('Không mở được webcam: ' + e.message); }
+};
+$('#photo-snap').onclick = () => { const v = $('#cam-video'); setPhotoFrom(v, v.videoWidth, v.videoHeight); stopCam(); };
+$('#photo-clear').onclick = () => setPhoto('');
+render();
+
+setInterval(renderDash, 30000);
+</script>
+</body>
+</html>
