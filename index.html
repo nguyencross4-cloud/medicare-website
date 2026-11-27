@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MediCare - Lịch theo khoảng giờ v2</title>
+    <style>
+.fas,.fa-solid{font-style:normal;font-family:Arial,sans-serif}.fas:before,.fa-solid:before{content:"•"}
+.fa-heart-pulse:before{content:"♥"}
+.fa-heartbeat:before{content:"♥"}
+.fa-house:before{content:"⌂"}
+.fa-users:before{content:"♟"}
+.fa-pills:before{content:"●"}
+.fa-calendar-days:before{content:"▦"}
+.fa-robot:before{content:"◇"}
+.fa-plug:before{content:"⚡"}
+.fa-circle-info:before{content:"ⓘ"}
+.fa-search:before{content:"⌕"}
+.fa-bell:before{content:"♧"}
+.fa-plus:before{content:"+"}
+.fa-trash:before{content:"×"}
+.fa-edit:before{content:"✎"}
+.fa-pen:before{content:"✎"}
+.fa-check:before{content:"✓"}
+.fa-clock:before{content:"◷"}
+.fa-circle:before{content:"●"}
+.fa-user:before{content:"♟"}
+
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--p:#0d7c8f;--pd:#0a5f6e;--bg:#f2f6f8;--card:#fff;--line:#e0e8ec;--tx:#1f2d33;--mu:#66787f;--ok:#2e9e6b;--warn:#e8a317;--bad:#d6453d}
+body{font-family:'Roboto',sans-serif;background:var(--bg);color:var(--tx)}
+.app-container{display:flex;min-height:100vh}
+.sidebar{width:240px;background:var(--pd);color:#fff;flex-shrink:0}
+.sidebar-header{display:flex;align-items:center;gap:10px;padding:22px 20px}
+.logo-icon{font-size:26px;color:#ffd166}
+.nav-links{list-style:none}
+.nav-links li{padding:14px 20px;cursor:pointer;color:#cfe6ea;display:flex;gap:12px;align-items:center}
+.nav-links li:hover{background:rgba(255,255,255,.08)}
+.nav-links li.active{background:var(--p);color:#fff;border-left:4px solid #ffd166}
+.main-content{flex:1;padding:0 24px 40px;min-width:0}
+.top-header{display:flex;justify-content:space-between;align-items:center;padding:16px 0;gap:12px;flex-wrap:wrap}
+.search-bar{background:#fff;border:1px solid var(--line);border-radius:22px;padding:8px 16px;display:flex;gap:8px;align-items:center;min-width:240px}
+.search-bar input{border:0;outline:0;flex:1;font:inherit}
+.user-profile{display:flex;align-items:center;gap:14px}
+.notification-icon{color:var(--mu)}
+.avatar{width:36px;height:36px;border-radius:50%;background:var(--p);color:#fff;display:grid;place-items:center}
+.conn-badge{font-size:13px;padding:4px 12px;border-radius:14px;background:#e3f5ec;color:var(--ok)}
+.conn-badge.off{background:#fde8e6;color:var(--bad)}
+.conn-badge i{font-size:8px}
+.content-section{display:none}.content-section.active{display:block}
+.section-title{font-size:22px;margin-bottom:16px}
+.section-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px}
+.section-header .section-title{margin:0}
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin-bottom:20px}
+.stat-card{background:var(--card);border-radius:12px;padding:18px;display:flex;gap:16px;align-items:center;border:1px solid var(--line)}
+.stat-icon{width:48px;height:48px;border-radius:12px;background:#dff1f4;color:var(--p);display:grid;place-items:center;font-size:20px}
+.stat-info h3{font-size:14px;color:var(--mu);font-weight:400}
+.stat-info p{font-size:28px;font-weight:700}
+.dashboard-widgets,.device-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.widget{background:var(--card);border-radius:12px;padding:18px;border:1px solid var(--line)}
+.widget h3{font-size:16px;margin-bottom:12px;display:flex;gap:8px;align-items:center}
+.today-item,.recent-activities li,.tl-item{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
+.recent-activities{list-style:none}
+.sub{font-size:13px;color:var(--mu)}
+.tag{font-size:12px;border-radius:12px;padding:2px 10px;background:#e4eef1;color:var(--pd);white-space:nowrap}
+.tag.done{background:var(--ok);color:#fff}.tag.now{background:var(--warn);color:#2b2100}
+.btn{border:0;border-radius:8px;padding:9px 16px;cursor:pointer;font:inherit}
+.btn-primary{background:var(--p);color:#fff}.btn-primary:hover{background:var(--pd)}
+.btn-secondary{background:#fff;color:var(--pd);border:1px solid var(--line)}
+.btn-danger{background:#fff;color:var(--bad);border:1px solid var(--line)}
+.btn-sm{padding:4px 10px;font-size:13px}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.btn:focus-visible,.form-control:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+.table-controls,.schedule-filters{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.form-control{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:inherit;background:#fff}
+.table-controls .form-control,.schedule-filters .form-control{max-width:280px}
+.table-container{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:12px}
+.data-table{width:100%;border-collapse:collapse}
+.data-table th,.data-table td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line);font-size:14px}
+.data-table th{background:#e9f1f3;font-weight:500}
+.face{background:var(--pd);color:#fff;border-radius:6px;padding:2px 9px;font-weight:700}
+.medications-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.med-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:8px}
+.med-card h4{font-size:16px}
+.med-card label{font-size:13px;color:var(--mu);display:grid;gap:4px}
+.timeline-container{display:grid;gap:10px}
+.tl-item{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.ai-container{display:grid;grid-template-columns:1fr 1.3fr;gap:16px}
+.ai-input-area,.ai-result-area{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px}
+.ai-card{border-left:4px solid var(--p);background:#f2f9fa;border-radius:8px;padding:12px;margin-bottom:10px}
+.empty-state{text-align:center;color:var(--mu);padding:30px 10px}
+.empty-state i{font-size:36px;margin-bottom:10px;display:block}
+#ai-typing-indicator{display:flex;align-items:center;gap:6px;color:var(--mu)}
+.typing-dot{width:8px;height:8px;border-radius:50%;background:var(--p);animation:b 1s infinite}
+.typing-dot:nth-child(2){animation-delay:.15s}.typing-dot:nth-child(3){animation-delay:.3s}
+@keyframes b{50%{opacity:.25}}
+.hidden{display:none!important}
+.modal{display:none;position:fixed;inset:0;background:rgba(10,40,48,.55);z-index:50;align-items:center;justify-content:center;padding:16px}
+.modal.show{display:flex}
+.modal-content{background:#fff;border-radius:14px;width:min(500px,100%);max-height:92vh;overflow:auto}
+.modal-header{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
+.close-btn{font-size:26px;cursor:pointer;color:var(--mu)}
+.modal-body{padding:20px}
+.form-group{margin-bottom:12px;display:grid;gap:4px}
+.form-group label{font-size:14px;font-weight:500}
+.form-row{display:flex;gap:12px}.form-row .half{flex:1}
+.checkbox-group{display:flex;gap:14px;flex-wrap:wrap}
+.checkbox-group label{font-weight:400;display:flex;gap:6px;align-items:center}
+.modal-footer{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.hint{color:var(--mu);font-size:13px}
+.console{background:#0f2e2b;color:#bfe9d9;border-radius:10px;padding:12px;height:260px;overflow:auto;font-size:13px;white-space:pre-wrap}
+.how-to{padding-left:18px;display:grid;gap:8px;margin-bottom:10px}
+@media(max-width:800px){.sidebar{width:64px}.sidebar h2,.nav-links li{font-size:0}.nav-links li i{font-size:18px}.dashboard-widgets,.device-grid,.ai-container{grid-template-columns:1fr}}
+
+.ph{width:40px;height:40px;border-radius:50%;object-fit:cover;background:#dfe9ec;flex-shrink:0}
+.ph.big{width:96px;height:96px}
+.who{display:flex;align-items:center;gap:10px}
+.photo-row{display:flex;gap:14px;align-items:center}
+.btn-col{display:grid;gap:6px}
+#cam-box{margin-top:10px;display:grid;gap:8px;justify-items:start}
+#cam-video{width:100%;max-width:320px;border-radius:10px;background:#000;transform:scaleX(-1)}
+#toasts{position:fixed;right:16px;top:16px;display:grid;gap:8px;z-index:100}
+.toast{background:#fff;border-left:5px solid var(--p);border-radius:10px;padding:10px 14px;box-shadow:0 6px 20px rgba(0,0,0,.18);display:flex;gap:10px;align-items:center;max-width:340px;font-size:14px}
+.toast.ok{border-color:var(--ok)}.toast.warn{border-color:var(--warn)}.toast.bad{border-color:var(--bad)}
+.storage-panel{border:1px solid var(--line);border-left:5px solid var(--warn);border-radius:12px;background:#fff;padding:16px 18px;margin-bottom:20px}
+.storage-panel.ok{border-left-color:var(--ok)}.storage-panel.bad{border-left-color:var(--bad);background:#fff3f1}
+.storage-heading{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.storage-values{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:8px}.storage-values strong{font-size:25px;display:block}
+.storage-status{font-weight:500}.storage-panel .sub{line-height:1.5}.device-env{padding:10px 12px;border:1px solid var(--line);border-radius:8px;margin:12px 0}
+</style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <i class="fas fa-heartbeat logo-icon"></i>
+                <h2>MediCare</h2>
+            </div>
+            <ul class="nav-links">
+                <li class="active" data-target="dashboard-section"><i class="fas fa-home"></i> Tổng quan</li>
+                <li data-target="patients-section"><i class="fas fa-users"></i> Bệnh nhân</li>
+                <li data-target="medications-section"><i class="fas fa-pills"></i> Loại thuốc</li>
+                <li data-target="schedules-section"><i class="fas fa-calendar-alt"></i> Lịch uống thuốc</li>
+                <li data-target="ai-section"><i class="fas fa-robot"></i> Đề xuất AI</li>
+                <li data-target="device-section"><i class="fas fa-plug"></i> Kết nối máy</li>
+            </ul>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Header -->
+            <header class="top-header">
+                <div class="search-bar">
+                    <i class="fas fa-search"></i>
+                    <input type="text" placeholder="Tìm kiếm...">
+                </div>
+                <div class="user-profile">
+                    <span id="conn-badge" class="conn-badge off"><i class="fas fa-circle"></i> <span id="conn-text">Chưa kết nối máy</span></span>
+                    <i class="fas fa-bell notification-icon"></i>
+                    <div class="avatar"><i class="fas fa-user-md"></i></div>
+                    <span>Bác sĩ Quản Trị</span>
+                </div>
+            </header>
+
+            <section id="storage-panel" class="storage-panel" aria-label="Điều kiện bảo quản thuốc">
+                <div class="storage-heading"><b>Bảo quản thuốc · MKE-S14</b><span id="storage-status" class="storage-status" role="status" aria-live="polite">Chưa kết nối — chưa có số đo</span></div>
+                <div class="storage-values"><div><span class="sub">Nhiệt độ</span><strong id="storage-temperature">— °C</strong></div><div><span class="sub">Độ ẩm</span><strong id="storage-humidity">— %</strong></div></div>
+                <p id="storage-detail" class="sub">Kết nối Wi-Fi hoặc USB với Mega để xem nhiệt độ và độ ẩm thực tế.</p>
+                <p class="sub">Cảnh báo khi nhiệt độ &gt;30°C <b>HOẶC</b> độ ẩm &gt;75%. Còi bảo quản chỉ hết báo khi cả nhiệt độ ≤29°C và độ ẩm ≤72%.</p>
+                <p class="sub">Thông báo trên web cần trang đang mở và kết nối máy. Còi trên máy vẫn hoạt động khi đóng web.</p>
+            </section>
+
+            <!-- Dashboard Section -->
+            <section id="dashboard-section" class="content-section active">
+                <h2 class="section-title">Tổng quan hệ thống</h2>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-icon"><i class="fas fa-users"></i></div>
+                        <div class="stat-info">
+                            <h3>Tổng bệnh nhân</h3>
+                            <p id="stat-total-patients">0</p>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon"><i class="fas fa-file-medical"></i></div>
+                        <div class="stat-info">
+                            <h3>Đơn thuốc đang dùng</h3>
+                            <p id="stat-active-prescriptions">0</p>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon"><i class="fas fa-clock"></i></div>
+                        <div class="stat-info">
+                            <h3>Cần uống hôm nay</h3>
+                            <p id="stat-due-today">0</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dashboard-widgets">
+                    <div class="widget">
+                        <h3><i class="fas fa-calendar-day"></i> Lịch uống thuốc hôm nay</h3>
+                        <div class="today-schedules" id="today-schedules-list">
+                            <!-- Populated by JS -->
+                        </div>
+                    </div>
+                    <div class="widget">
+                        <h3><i class="fas fa-history"></i> Hoạt động gần đây</h3>
+                        <ul class="recent-activities" id="recent-activities-list">
+                            <!-- Populated by JS -->
+                        </ul>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Patients Section -->
+            <section id="patients-section" class="content-section">
+                <div class="section-header">
+                    <h2 class="section-title">Quản lý bệnh nhân</h2>
+                    <button class="btn btn-primary" onclick="openModal('patient-modal')"><i class="fas fa-plus"></i> Thêm Bệnh Nhân</button>
+                </div>
+                <div class="table-controls">
+                    <input type="text" id="search-patient" placeholder="Tìm tên bệnh nhân..." class="form-control">
+                </div>
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Face ID</th>
+                                <th>Tên Bệnh Nhân</th>
+                                <th>Tuổi</th>
+                                <th>Giới tính</th>
+                                <th>Điện thoại</th>
+                                <th>Tình trạng bệnh</th>
+                                <th>Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody id="patients-table-body">
+                            <!-- Populated by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Medications Section -->
+            <section id="medications-section" class="content-section">
+                <div class="section-header">
+                    <h2 class="section-title">Danh mục thuốc</h2>
+                </div>
+                <div class="table-controls">
+                    <input type="text" id="search-medication" placeholder="Tìm tên thuốc..." class="form-control">
+                    <select id="filter-medication-type" class="form-control">
+                        <option value="all">Tất cả loại thuốc</option>
+                        <!-- Populated by JS -->
+                    </select>
+                </div>
+                <div class="medications-grid" id="medications-grid">
+                    <!-- Populated by JS -->
+                </div>
+            </section>
+
+            <!-- Schedules Section -->
+            <section id="schedules-section" class="content-section">
+                <div class="section-header">
+                    <h2 class="section-title">Lịch uống thuốc</h2>
+                    <button class="btn btn-primary" onclick="openModal('schedule-modal')"><i class="fas fa-plus"></i> Thêm Lịch</button>
+                </div>
+                <div class="schedule-filters">
+                    <select id="schedule-patient-filter" class="form-control">
+                        <option value="all">Tất cả bệnh nhân</option>
+                        <!-- Populated by JS -->
+                    </select>
+                </div>
+                <p id="schedule-migration" class="hint" role="status"></p>
+                <div class="timeline-container" id="schedule-timeline">
+                    <!-- Populated by JS -->
+                </div>
+            </section>
+
+            <!-- AI Suggestions Section -->
+            <section id="ai-section" class="content-section">
+                <div class="section-header">
+                    <h2 class="section-title">Đề xuất thuốc bằng AI</h2>
+                </div>
+                <div class="ai-container">
+                    <div class="ai-input-area">
+                        <div class="form-group">
+                            <label>Chọn Bệnh Nhân:</label>
+                            <select id="ai-patient-select" class="form-control">
+                                <option value="">-- Chọn bệnh nhân --</option>
+                                <!-- Populated by JS -->
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Hoặc nhập tình trạng bệnh:</label>
+                            <textarea id="ai-conditions-input" class="form-control" rows="3" placeholder="Ví dụ: Đau đầu, sốt cao, huyết áp cao..."></textarea>
+                        </div>
+                        <button class="btn btn-primary" onclick="generateAISuggestions()"><i class="fas fa-magic"></i> Phân Tích & Đề Xuất</button>
+                    </div>
+                    <div class="ai-result-area">
+                        <div id="ai-typing-indicator" class="hidden">
+                            <div class="typing-dot"></div>
+                            <div class="typing-dot"></div>
+                            <div class="typing-dot"></div>
+                            <span>AI đang phân tích...</span>
+                        </div>
+                        <div id="ai-results" class="ai-results">
+                            <div class="empty-state">
+                                <i class="fas fa-robot"></i>
+                                <p>Chọn bệnh nhân hoặc nhập tình trạng để AI đề xuất phác đồ điều trị.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Device Section -->
+            <section id="device-section" class="content-section">
+                <div class="section-header">
+                    <h2 class="section-title">Kết nối máy phát thuốc</h2>
+                </div>
+                <div class="device-grid">
+                    <div class="widget">
+                        <h3><i class="fas fa-plug"></i> Arduino Mega 2560</h3>
+                        <div class="btn-row">
+                            <input id="esp-host" class="form-control" style="max-width:240px" placeholder="192.168.4.1 hoặc IP Wi-Fi nhà" aria-label="Địa chỉ ESP8266">
+                            <button class="btn btn-primary" id="wifi-btn">Kết nối WiFi (ESP8266)</button>
+                        </div>
+                        <div class="btn-row">
+                            <button class="btn btn-secondary" id="connect-btn">Kết nối cổng USB</button>
+                            <button class="btn btn-secondary" id="check-btn">Kiểm tra máy</button>
+                            <button class="btn btn-secondary" id="disconnect-btn">Ngắt kết nối</button>
+                        </div>
+                        <p class="hint">Kết nối Wi-Fi <b>MediCare-Setup</b> (mật khẩu <b>SmartMed2026</b>), mở <b>http://192.168.4.1</b>. Wi-Fi này không có Internet là bình thường.</p>
+                        <p class="hint">Chỉ cần <b>kết nối</b> và giữ trang web mở: máy nhận ra mặt thì web kiểm tra lịch và ra lệnh nhả thuốc. Không cần đồng bộ lịch.</p>
+                        <div class="btn-row"><button class="btn btn-secondary" id="export-data">Xuất dữ liệu JSON</button><button class="btn btn-secondary" id="import-data">Nhập dữ liệu JSON</button><input id="import-file" type="file" accept=".json,application/json" hidden></div>
+                        <label for="lcd-patient-select">Thử tên bệnh nhân trên LCD1602</label>
+                        <select id="lcd-patient-select" class="form-control"></select>
+                        <button class="btn btn-secondary" id="lcd-test-btn">Thử LCD — không mở servo</button>
+                        <p class="sub">LCD hiện tên không dấu trong 3 giây, sau đó hiện “VUI LONG” ở dòng 1 và “LAY THUOC” ở dòng 2. Nút thử chỉ đổi màn hình, không mở servo hay bật đèn/còi.</p>
+                        <p id="device-environment" class="device-env" role="status">MKE-S14: chưa kết nối.</p>
+                        <pre id="serial-console" class="console">Chưa có dữ liệu.</pre>
+                    </div>
+                    <div class="widget">
+                        <h3><i class="fas fa-circle-info"></i> Cách hoạt động</h3>
+                        <ol class="how-to">
+                            <li>Cấp nguồn cho Mega và ESP8266, nối máy tính vào Wi-Fi MediCare-Setup rồi mở http://192.168.4.1. Bấm Kết nối WiFi. Hoạt động trong phạm vi Wi-Fi, chưa có truy cập qua Internet.</li>
+                            <li>Nhập bệnh nhân (kèm Face ID đã học trên HuskyLens), gán thuốc vào ngăn servo 1-6 ở mục Loại thuốc, rồi tạo lịch uống.</li>
+                            <li>Kết nối là xong: web giữ lịch và quyết định, máy chỉ báo khuôn mặt và nhả thuốc theo lệnh web. Phải giữ trang web mở. Có thể dùng USB thay Wi-Fi.</li>
+                            <li>Khi nhận đúng mặt và có lượt cấp hợp lệ, LCD hiện tên trong 3 giây rồi mời lấy thuốc; đèn trắng và còi báo lượt lấy trong 10 giây.</li>
+                            <li>Đấu chân tín hiệu MKE-S14 vào Mega D36, LED trắng MKE-M01 vào D38 và buzzer MKE-M03 vào D40.</li>
+                            <li>Đấu VCC các module vào 5V, GND vào GND chung; đọc tên chân trên module, không đoán theo màu dây. LCD dùng SDA 20 / SCL 21.</li>
+                        </ol>
+                        <p class="hint">Wi-Fi: dùng trình duyệt máy tính. USB: dùng Chrome/Edge mở file HTML trực tiếp. Ảnh và lịch lưu theo trình duyệt/địa chỉ web; đổi địa chỉ cần xuất/nhập JSON.</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Modals -->
+    <!-- Patient Modal -->
+    <div id="patient-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="patient-modal-title">Thêm Bệnh Nhân Mới</h3>
+                <span class="close-btn" onclick="closeModal('patient-modal')">&times;</span>
+            </div>
+            <div class="modal-body">
+                <form id="patient-form">
+                    <input type="hidden" id="patient-id">
+                    <div class="form-group">
+                        <label>Ảnh khuôn mặt</label>
+                        <div class="photo-row">
+                            <img id="photo-preview" class="ph big" alt="Ảnh bệnh nhân">
+                            <div class="btn-col">
+                                <button type="button" class="btn btn-secondary btn-sm" id="photo-pick">Chọn ảnh từ máy</button>
+                                <button type="button" class="btn btn-secondary btn-sm" id="photo-cam">Chụp bằng webcam</button>
+                                <button type="button" class="btn btn-danger btn-sm" id="photo-clear">Xóa ảnh</button>
+                            </div>
+                        </div>
+                        <div id="cam-box" class="hidden">
+                            <video id="cam-video" autoplay playsinline muted></video>
+                            <button type="button" class="btn btn-primary btn-sm" id="photo-snap">Chụp ảnh</button>
+                        </div>
+                        <input type="file" id="photo-file" accept="image/*" class="hidden">
+                    </div>
+                    <div class="form-group">
+                        <label>Tên Bệnh Nhân *</label>
+                        <input type="text" id="patient-name" class="form-control" required>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group half">
+                            <label>Tuổi *</label>
+                            <input type="number" id="patient-age" class="form-control" required min="0" max="150">
+                        </div>
+                        <div class="form-group half">
+                            <label>Giới Tính *</label>
+                            <select id="patient-gender" class="form-control" required>
+                                <option value="Nam">Nam</option>
+                                <option value="Nữ">Nữ</option>
+                                <option value="Khác">Khác</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group half">
+                            <label>Số Điện Thoại</label>
+                            <input type="text" id="patient-phone" class="form-control">
+                        </div>
+                        <div class="form-group half">
+                            <label>Face ID (HuskyLens) *</label>
+                            <select id="patient-face" class="form-control" required></select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Tình Trạng Bệnh / Tiền Sử</label>
+                        <textarea id="patient-conditions" class="form-control" rows="3"></textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" onclick="closeModal('patient-modal')">Hủy</button>
+                        <button type="submit" class="btn btn-primary">Lưu Bệnh Nhân</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Schedule Modal -->
+    <div id="schedule-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="schedule-modal-title">Thêm Lịch Uống Thuốc</h3>
+                <span class="close-btn" onclick="closeModal('schedule-modal')">&times;</span>
+            </div>
+            <div class="modal-body">
+                <form id="schedule-form">
+                    <input type="hidden" id="schedule-id">
+                    <div class="form-group">
+                        <label>Bệnh Nhân *</label>
+                        <select id="schedule-patient" class="form-control" required>
+                            <!-- Populated by JS -->
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Thuốc *</label>
+                        <select id="schedule-medication" class="form-control" required>
+                            <!-- Populated by JS -->
+                        </select>
+                        <small id="schedule-slot-hint" class="hint"></small>
+                    </div>
+                    <div class="form-group">
+                        <label>Liều Lượng *</label>
+                        <input type="text" id="schedule-dosage" class="form-control" placeholder="VD: 1 viên, 10ml..." required>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group half">
+                            <label for="schedule-from">Từ giờ *</label>
+                            <input type="time" id="schedule-from" class="form-control" step="60" required>
+                        </div>
+                        <div class="form-group half">
+                            <label for="schedule-to">Đến giờ *</label>
+                            <input type="time" id="schedule-to" class="form-control" step="60" required>
+                        </div>
+                    </div>
+                    <p class="hint">Ví dụ 08:00–09:00: chỉ cấp thuốc từ 08:00 đến trước 09:00.
+                    Nếu giờ kết thúc nhỏ hơn giờ bắt đầu, khoảng giờ kéo sang ngày hôm sau.
+                    Muốn uống nhiều lần trong ngày, thêm một lịch cho mỗi khoảng giờ.</p>
+                    <div class="form-row">
+                        <div class="form-group half">
+                            <label>Ngày Bắt Đầu *</label>
+                            <input type="date" id="schedule-start" class="form-control" required>
+                        </div>
+                        <div class="form-group half">
+                            <label>Ngày Kết Thúc</label>
+                            <input type="date" id="schedule-end" class="form-control">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" onclick="closeModal('schedule-modal')">Hủy</button>
+                        <button type="submit" class="btn btn-primary">Lưu Lịch</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s);
+const KEY = 'medicare_data_v2'; // Keep existing browser data; old schedules need explicit times.
+const EXPECTED_PROTOCOL = 'WINDOWS_V2';
+let machineProtocol = '';
+const SEED = [
+  ['Paracetamol 500mg', 'Giảm đau - hạ sốt', 'Giảm đau, hạ sốt. Cách nhau ít nhất 4-6 giờ.'],
+  ['Ibuprofen 400mg', 'Giảm đau - hạ sốt', 'Giảm đau, kháng viêm. Uống sau ăn.'],
+  ['Amlodipin 5mg', 'Huyết áp', 'Hạ huyết áp, uống mỗi ngày cùng một giờ.'],
+  ['Metformin 500mg', 'Tiểu đường', 'Kiểm soát đường huyết, uống trong bữa ăn.'],
+  ['Omeprazol 20mg', 'Dạ dày', 'Giảm tiết acid, uống trước ăn sáng.'],
+  ['Cetirizin 10mg', 'Dị ứng', 'Giảm ngứa, mề đay, viêm mũi dị ứng.'],
+  ['Amoxicillin 500mg', 'Kháng sinh', 'Chỉ dùng khi có chỉ định của bác sĩ.'],
+  ['Vitamin C 500mg', 'Vitamin', 'Bổ sung vitamin C.']
+].map((m, i) => ({ id: 'm' + i, name: m[0], type: m[1], desc: m[2], slot: 0 }));
+let db = JSON.parse(localStorage.getItem(KEY) || 'null') || { patients: [], medications: SEED, schedules: [], log: [], acts: [] };
+
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { alert('Bộ nhớ trình duyệt đã đầy. Hãy xóa bớt ảnh hoặc bệnh nhân cũ.'); } };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const plain = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
+const ascii = (s, n) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9 ._-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) || '-';
+const localMs = () => Date.now() - new Date().getTimezoneOffset() * 6e4;
+const todayStr = () => new Date(localMs()).toISOString().slice(0, 10);
+const dayNum = () => Math.floor(localMs() / 864e5);
+const dateNum = s => s ? Math.floor(Date.parse(s + 'T00:00:00Z') / 864e5) : 0;
+const minutesOf = t => typeof t==='string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t) ? +t.slice(0,2)*60 + +t.slice(3) : null;
+const clockText = m => Number.isInteger(m) && m>=0 && m<1440 ? String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0') : '--:--';
+const hasWindow = s => minutesOf(s.from)!==null && minutesOf(s.to)!==null && s.from!==s.to;
+const windowText = s => hasWindow(s) ? s.from+'–'+s.to+(s.from>s.to ? ' (qua ngày sau)' : '') : 'Cần đặt khoảng giờ';
+const validDate = d => typeof d==='string' && (!d || /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d+'T00:00:00Z')) && new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d && dateNum(d)>0 && dateNum(d)<=1000000);
+const validDays = s => validDate(s.start) && validDate(s.end) && (!s.end || !s.start || s.end>=s.start);
+const inDates = (s,day) => (!s.start || day>=dateNum(s.start)) && (!s.end || day<=dateNum(s.end));
+function windowOccurrence(s,day,minute) {
+  if(!hasWindow(s))return null;
+  const a=minutesOf(s.from),b=minutesOf(s.to);
+  let anchor=day;
+  if(a<b) {if(minute<a || minute>=b)return null;}
+  else if(minute<b)anchor--; else if(minute<a)return null;
+  return inDates(s,anchor) ? anchor : null;
+}
+function schedulesOverlap(a,b) {
+  const pa=patient(a.pid),pb=patient(b.pid),ma=med(a.mid),mb=med(b.mid);
+  if(!hasWindow(a)||!hasWindow(b)||!pa||!pb||!ma||!mb||pa.faceId!==pb.faceId||!ma.slot||ma.slot!==mb.slot)return false;
+  const ae=a.end ? dateNum(a.end)+(a.from>a.to?1:0) : 0,be=b.end ? dateNum(b.end)+(b.from>b.to?1:0) : 0;
+  if((ae&&b.start&&ae<dateNum(b.start))||(be&&a.start&&be<dateNum(a.start)))return false;
+  const contains=(s,m)=>s.from<s.to ? m>=minutesOf(s.from)&&m<minutesOf(s.to) : m>=minutesOf(s.from)||m<minutesOf(s.to);
+  return contains(a,minutesOf(b.from)) || contains(b,minutesOf(a.from));
+}
+function validateSchedules(list) {
+  if(list.length>20)return 'Máy chứa tối đa 20 khoảng giờ.';
+  for(let i=0;i<list.length;i++) {
+    const s=list[i],p=patient(s.pid),m=med(s.mid);
+    if(!p||!m||!Number.isInteger(p.faceId)||p.faceId<1||p.faceId>255||!Number.isInteger(m.slot)||m.slot<1||m.slot>6)return 'Có lịch chưa có bệnh nhân hoặc ngăn servo hợp lệ.';
+    if(!hasWindow(s))return 'Có lịch chưa đặt khoảng giờ hợp lệ. Bấm Sửa giờ; giờ bắt đầu và kết thúc phải khác nhau.';
+    if(!validDays(s))return 'Ngày bắt đầu/kết thúc không hợp lệ.';
+  }
+  return '';
+}
+const patient = id => db.patients.find(p => p.id === id);
+const med = id => db.medications.find(m => m.id === id);
+const isActive = s => s.start <= todayStr() && (!s.end || s.end >= todayStr());
+const act = t => { db.acts.push({ t: Date.now(), text: t }); db.acts = db.acts.slice(-30); };
+const fmtTime = t => new Date(t).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+
+/* ---------- Điều hướng & modal ---------- */
+$$('.nav-links li').forEach(li => li.onclick = () => {
+  $$('.nav-links li').forEach(x => x.classList.toggle('active', x === li));
+  $$('.content-section').forEach(s => s.classList.toggle('active', s.id === li.dataset.target));
+});
+function openModal(id) {
+  if (id === 'patient-modal' && !$('#patient-id').value) resetPatientForm();
+  if (id === 'schedule-modal') {
+    if (!db.patients.length) return alert('Hãy thêm bệnh nhân trước.');
+    $('#schedule-id').value=''; $('#schedule-modal-title').textContent='Thêm Lịch Uống Thuốc';
+    $('#schedule-start').value = todayStr(); $('#schedule-end').value = ''; $('#schedule-dosage').value = '';
+    $('#schedule-from').value='08:00'; $('#schedule-to').value='09:00'; slotHint();
+  }
+  $('#' + id).classList.add('show');
+}
+function closeModal(id) { $('#' + id).classList.remove('show'); if (id === 'patient-modal') { $('#patient-id').value = ''; stopCam(); } }
+
+/* ---------- Bệnh nhân ---------- */
+$('#patient-face').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map(i => `<option value="${i}">ID ${i}</option>`).join('');
+function resetPatientForm() {
+  $('#patient-form').reset(); $('#patient-id').value = ''; setPhoto('');
+  $('#patient-modal-title').textContent = 'Thêm Bệnh Nhân Mới';
+  const used = db.patients.map(p => p.faceId); const free = [1, 2, 3, 4, 5, 6, 7, 8].find(i => !used.includes(i));
+  $('#patient-face').value = free || 1;
+}
+function editPatient(id) {
+  const p = patient(id); resetPatientForm();
+  $('#patient-id').value = id; $('#patient-modal-title').textContent = 'Sửa Bệnh Nhân';
+  $('#patient-name').value = p.name; $('#patient-age').value = p.age; $('#patient-gender').value = p.gender;
+  $('#patient-phone').value = p.phone; $('#patient-face').value = p.faceId; $('#patient-conditions').value = p.cond; setPhoto(p.photo || '');
+  openModal('patient-modal');
+}
+function deletePatient(id) {
+  if (!confirm('Xóa bệnh nhân này và các lịch uống của họ?')) return;
+  db.patients = db.patients.filter(p => p.id !== id); db.schedules = db.schedules.filter(s => s.pid !== id);
+  touch();
+}
+$('#patient-form').onsubmit = e => {
+  e.preventDefault();
+  const id = $('#patient-id').value, face = +$('#patient-face').value;
+  if (db.patients.some(p => p.faceId === face && p.id !== id)) return alert('Face ID ' + face + ' đã gán cho bệnh nhân khác.');
+  const p = { id: id || 'p' + Date.now(), name: $('#patient-name').value.trim(), age: +$('#patient-age').value, gender: $('#patient-gender').value,
+    phone: $('#patient-phone').value, faceId: face, cond: $('#patient-conditions').value, photo: photoData };
+  const i = db.patients.findIndex(x => x.id === id);
+  if (i >= 0) db.patients[i] = p; else { db.patients.push(p); act('Thêm bệnh nhân ' + p.name); }
+  closeModal('patient-modal'); touch();
+};
+$('#search-patient').oninput = renderPatients;
+function renderPatients() {
+  const q = plain($('#search-patient').value);
+  $('#patients-table-body').innerHTML = db.patients.filter(p => plain(p.name).includes(q)).map(p => `<tr>
+    <td><span class="face">${p.faceId}</span></td><td><div class="who">${avatar(p)}${esc(p.name)}</div></td><td>${p.age}</td><td>${esc(p.gender)}</td><td>${esc(p.phone)}</td><td>${esc(p.cond)}</td>
+    <td><button class="btn btn-secondary btn-sm" onclick="editPatient('${p.id}')">Sửa</button> <button class="btn btn-danger btn-sm" onclick="deletePatient('${p.id}')">Xóa</button></td></tr>`).join('')
+    || '<tr><td colspan="7" class="sub">Chưa có bệnh nhân. Bấm Thêm Bệnh Nhân.</td></tr>';
+}
+
+/* ---------- Thuốc & ngăn servo ---------- */
+$('#search-medication').oninput = renderMeds; $('#filter-medication-type').onchange = renderMeds;
+function renderMeds() {
+  const q = plain($('#search-medication').value), t = $('#filter-medication-type').value;
+  $('#medications-grid').innerHTML = db.medications.filter(m => plain(m.name).includes(q) && (t === 'all' || m.type === t)).map(m => `
+    <div class="med-card"><h4>${esc(m.name)}</h4><span class="tag">${esc(m.type)}</span><p class="sub">${esc(m.desc)}</p>
+    <label>Ngăn servo của máy<select class="form-control" onchange="setSlot('${m.id}',+this.value)">
+      <option value="0"${!m.slot ? ' selected' : ''}>Chưa gán</option>
+      ${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}"${m.slot === n ? ' selected' : ''}>Ngăn ${n}</option>`).join('')}</select></label>
+    ${m.slot ? `<button class="btn btn-secondary btn-sm" onclick="send('TEST,${m.slot}')">Thử xoay servo ${m.slot}</button>` : ''}</div>`).join('');
+}
+function setSlot(id, n) {
+  if (n) db.medications.forEach(m => { if (m.slot === n) m.slot = 0; });
+  med(id).slot = n; touch();
+}
+
+/* ---------- Lịch uống thuốc ---------- */
+$('#schedule-medication').onchange = slotHint;
+function slotHint() {
+  const m = med($('#schedule-medication').value);
+  $('#schedule-slot-hint').textContent = !m ? '' : m.slot ? `Máy sẽ xoay servo ngăn ${m.slot}.` : 'Thuốc này chưa gán ngăn servo. Vào mục Loại thuốc để gán.';
+}
+function editSchedule(id) {
+  const s=db.schedules.find(x=>x.id===id);if(!s)return;
+  openModal('schedule-modal');
+  $('#schedule-id').value=id;$('#schedule-modal-title').textContent='Sửa Khoảng Giờ Uống Thuốc';
+  $('#schedule-patient').value=s.pid;$('#schedule-medication').value=s.mid;
+  $('#schedule-dosage').value=s.dose;$('#schedule-start').value=s.start;$('#schedule-end').value=s.end;
+  $('#schedule-from').value=s.from||'';$('#schedule-to').value=s.to||'';slotHint();
+}
+$('#schedule-form').onsubmit = e => {
+  e.preventDefault();
+  const id=$('#schedule-id').value,m=med($('#schedule-medication').value),p=patient($('#schedule-patient').value);
+  if(!m||!p)return alert('Chọn bệnh nhân và thuốc.');
+  const next={id:id||'s'+Date.now(),pid:p.id,mid:m.id,dose:$('#schedule-dosage').value.trim(),
+    from:$('#schedule-from').value,to:$('#schedule-to').value,start:$('#schedule-start').value,end:$('#schedule-end').value};
+  const nextList=db.schedules.filter(s=>s.id!==id);nextList.push(next);
+  // Allow fixing old schedules one at a time; full validation happens before sync.
+  const error=validateSchedules([next]);
+  if(error)return alert(error);
+  if(nextList.length>20)return alert('Máy chứa tối đa 20 khoảng giờ.');
+  const index=db.schedules.findIndex(s=>s.id===id);
+  if(index<0)db.schedules.push(next);else db.schedules[index]=next;
+  act(`${id?'Sửa':'Thêm'} lịch ${m.name} cho ${p.name}: ${windowText(next)}`);
+  closeModal('schedule-modal');touch();
+};
+function deleteSchedule(id) { db.schedules = db.schedules.filter(s => s.id !== id); touch(); }
+$('#schedule-patient-filter').onchange = renderSchedules;
+function renderSchedules() {
+  const f = $('#schedule-patient-filter').value;
+  const pending=db.schedules.filter(s=>!hasWindow(s)).length;
+  $('#schedule-migration').textContent=pending ? `${pending} lịch chưa có khoảng giờ. Bấm Sửa giờ cho từng lịch; các lịch này chưa được gửi xuống máy.` : 'Mỗi lịch là một khoảng giờ lặp mỗi ngày trong thời hạn đã chọn.';
+  $('#schedule-timeline').innerHTML = db.schedules.filter(s => f === 'all' || s.pid === f).map(s => {
+    const p = patient(s.pid), m = med(s.mid);
+    return `<div class="tl-item"><div><b>${esc(p ? p.name : '(đã xóa)')}</b> · ${esc(m ? m.name : '')}
+      <div class="sub">${esc(s.dose)} · ${esc(windowText(s))} · ${s.start} → ${s.end || 'không hạn'} · Ngăn ${m ? m.slot : '?'}</div></div>
+      <div><button class="btn btn-secondary btn-sm" onclick="editSchedule('${s.id}')">Sửa giờ</button> <button class="btn btn-danger btn-sm" onclick="deleteSchedule('${s.id}')">Xóa</button></div></div>`;
+  }).join('') || '<p class="sub">Chưa có lịch uống thuốc.</p>';
+}
+
+/* ---------- Tổng quan ---------- */
+function renderDash() {
+  const day=dayNum(),now=new Date(),minute=now.getHours()*60+now.getMinutes();
+  const rows=[];let due=0;
+  db.schedules.forEach(s=>{
+    const p=patient(s.pid),m=med(s.mid);if(!p||!m||!hasWindow(s))return;
+    const activeAnchor=windowOccurrence(s,day,minute);
+    const anchors=[];
+    if(s.from>s.to && minute<minutesOf(s.to) && activeAnchor===day-1)anchors.push(day-1);
+    if(inDates(s,day))anchors.push(day);
+    anchors.forEach(anchor=>{
+      const done=db.log.some(l=>l.face===p.faceId&&l.slot===m.slot&&l.fromMin===minutesOf(s.from)&&l.toMin===minutesOf(s.to)&&l.day===anchor);
+      if(!done)due++;
+      const active=activeAnchor===anchor;
+      rows.push({i:anchor*1440+minutesOf(s.from),h:`<div class="today-item"><div class="who">${avatar(p)}<div><b>${esc(p.name)}</b><div class="sub">${esc(m.name)} · ${esc(s.dose)}</div></div></div>
+      <span class="tag ${done?'done':active?'now':''}">${esc(windowText(s))}${anchor<day?' · từ hôm qua':''}${done?' · đã nhả':active?' · đang đến giờ':''}</span></div>`});
+    });
+  });
+  rows.sort((a,b)=>a.i-b.i);
+  $('#stat-total-patients').textContent=db.patients.length;
+  $('#stat-active-prescriptions').textContent=db.schedules.filter(s=>hasWindow(s)&&inDates(s,day)).length;
+  $('#stat-due-today').textContent=due;
+  $('#today-schedules-list').innerHTML=rows.map(r=>r.h).join('')||'<p class="sub">Chưa có lịch theo khoảng giờ cho hôm nay.</p>';
+  $('#recent-activities-list').innerHTML = db.acts.slice(-8).reverse().map(a => `<li><span>${esc(a.text)}</span><span class="sub">${fmtTime(a.t)}</span></li>`).join('') || '<li class="sub">Chưa có hoạt động.</li>';
+}
+
+/* ---------- Đề xuất AI (gợi ý theo từ khóa, chỉ để tham khảo) ---------- */
+const RULES = [
+  [['sot', 'dau dau', 'dau nhuc', 'cam cum'], 'Paracetamol 500mg'], [['dau khop', 'viem', 'dau rang'], 'Ibuprofen 400mg'],
+  [['huyet ap', 'tang huyet'], 'Amlodipin 5mg'], [['tieu duong', 'duong huyet'], 'Metformin 500mg'],
+  [['da day', 'trao nguoc', 'o chua'], 'Omeprazol 20mg'], [['di ung', 'ngua', 'me day', 'viem mui'], 'Cetirizin 10mg'],
+  [['nhiem khuan', 'viem hong', 'viem phoi'], 'Amoxicillin 500mg'], [['met moi', 'thieu vitamin', 'de cam'], 'Vitamin C 500mg']];
+function generateAISuggestions() {
+  const p = patient($('#ai-patient-select').value);
+  const text = plain(($('#ai-conditions-input').value || '') + ' ' + (p ? p.cond : ''));
+  if (!text.trim()) return alert('Chọn bệnh nhân hoặc nhập tình trạng bệnh.');
+  $('#ai-typing-indicator').classList.remove('hidden'); $('#ai-results').innerHTML = '';
+  setTimeout(() => {
+    $('#ai-typing-indicator').classList.add('hidden');
+    const hits = RULES.filter(r => r[0].some(k => text.includes(k))).map(r => med(db.medications.find(m => m.name === r[1])?.id)).filter(Boolean);
+    $('#ai-results').innerHTML = (hits.map(m => `<div class="ai-card"><b>${esc(m.name)}</b> <span class="tag">${esc(m.type)}</span><p class="sub">${esc(m.desc)}</p></div>`).join('')
+      || '<div class="empty-state"><i class="fas fa-robot"></i><p>Chưa tìm thấy thuốc phù hợp trong danh mục.</p></div>')
+      + '<p class="sub">Gợi ý chỉ mang tính tham khảo. Bác sĩ cần xác nhận trước khi kê lịch uống.</p>';
+  }, 700);
+}
+
+/* ---------- Render chung ---------- */
+function fillSelects() {
+  const keep = (sel, html) => { const v = sel.value; sel.innerHTML = html; if ([...sel.options].some(o => o.value === v)) sel.value = v; };
+  const pOpts = db.patients.map(p => `<option value="${p.id}">${esc(p.name)} (ID ${p.faceId})</option>`).join('');
+  keep($('#schedule-patient'), pOpts);
+  keep($('#schedule-patient-filter'), '<option value="all">Tất cả bệnh nhân</option>' + pOpts);
+  keep($('#ai-patient-select'), '<option value="">-- Chọn bệnh nhân --</option>' + pOpts);
+  keep($('#lcd-patient-select'), '<option value="">-- Chọn tên để thử LCD --</option>' + pOpts);
+  keep($('#schedule-medication'), db.medications.map(m => `<option value="${m.id}">${esc(m.name)} ${m.slot ? '(Ngăn ' + m.slot + ')' : '(chưa gán ngăn)'}</option>`).join(''));
+  keep($('#filter-medication-type'), '<option value="all">Tất cả loại thuốc</option>' + [...new Set(db.medications.map(m => m.type))].map(t => `<option>${esc(t)}</option>`).join(''));
+}
+function render() { fillSelects(); renderDash(); renderPatients(); renderMeds(); renderSchedules(); }
+function touch() { save(); render(); autoSync(); }
+
+/* ---------- Kết nối Arduino (Web Serial) ---------- */
+let port, writer, reader, ack = null, syncTimer = null, syncing = false, initDone = false, syncAgain = false, machineFaces = null, listSeen = [];
+let sendQueue = Promise.resolve(); const enc = new TextEncoder();
+let connectionGeneration=0, connecting=false;
+/* Không lưu số đo vào localStorage: dữ liệu cũ không được coi là hiện tại. */
+const ENV_STALE_MS = 8000;
+let environment = { connected:false, status:'offline', temp:null, humidity:null, alarm:false, lastPacket:0, started:0 };
+let environmentNotice = 'offline';
+function resetEnvironment(connected) {
+  environment = { connected, status:connected ? 'waiting' : 'offline', temp:null, humidity:null, alarm:false, lastPacket:0, started:Date.now() };
+  environmentNotice = connected ? 'waiting' : 'offline';
+  renderEnvironment();
+}
+function renderEnvironment() {
+  const e = environment;
+  const stale = e.connected && Date.now() - (e.lastPacket || e.started) > ENV_STALE_MS;
+  const state = !e.connected ? 'offline' : stale ? 'stale' : e.status;
+  const fresh = state === 'ok';
+  let title, detail;
+  if (state === 'offline') {
+    title = 'Chưa kết nối — chưa có số đo'; detail = 'Kết nối Wi-Fi hoặc USB với Mega để xem nhiệt độ và độ ẩm thực tế.';
+  } else if (state === 'stale') {
+    title = 'Mất cập nhật cảm biến'; detail = 'Quá 8 giây chưa có dữ liệu mới. Kiểm tra Wi-Fi/USB, UART và cảm biến; chưa xác định được điều kiện bảo quản hiện tại.';
+  } else if (state === 'error') {
+    title = 'Lỗi cảm biến — chưa có số đo hợp lệ'; detail = 'Không đọc được MKE-S14. Kiểm tra VCC, GND và chân tín hiệu D36; không coi đây là điều kiện bình thường.';
+  } else if (state === 'waiting') {
+    title = 'Đang chờ số đo cảm biến'; detail = 'Máy đọc MKE-S14 khoảng mỗi 2,5 giây. Nếu chờ lâu, bấm Kiểm tra máy.';
+  } else if (e.alarm) {
+    title = 'CẢNH BÁO BẢO QUẢN';
+    const reasons = [e.temp > 30 ? 'nhiệt độ trên 30°C' : '', e.humidity > 75 ? 'độ ẩm trên 75%' : ''].filter(Boolean);
+    detail = reasons.length ? 'Đang vượt ngưỡng: ' + reasons.join(' và ') + '. Còi bảo quản đang báo.'
+      : 'Còi vẫn báo cho đến khi cả nhiệt độ ≤29°C và độ ẩm ≤72%, tránh bật/tắt liên tục gần ngưỡng.';
+  } else {
+    title = 'Trong ngưỡng đã đặt'; detail = 'Số đo mới từ máy; cập nhật khoảng mỗi 2,5 giây.';
+  }
+  if (e.connected && !fresh && e.alarm) detail += ' Cảnh báo trước đó vẫn đang được giữ; chưa xác nhận đã hết vượt ngưỡng.';
+  $('#storage-temperature').textContent = fresh ? e.temp.toFixed(1) + ' °C' : '— °C';
+  $('#storage-humidity').textContent = fresh ? e.humidity.toFixed(1) + ' %' : '— %';
+  $('#storage-status').textContent = title;
+  $('#storage-detail').textContent = detail;
+  $('#storage-panel').className = 'storage-panel ' + ((e.connected && e.alarm) || state === 'error' ? 'bad' : fresh ? 'ok' : 'waiting');
+  $('#device-environment').textContent = 'MKE-S14: ' + title + (fresh ? ` · ${e.temp.toFixed(1)}°C · ${e.humidity.toFixed(1)}%` : '') + '. ' + detail;
+  const notice = state + (e.alarm ? ':alarm' : '');
+  if (notice !== environmentNotice) {
+    const previous = environmentNotice;
+    environmentNotice = notice;
+    if (state === 'offline' || state === 'waiting') return;
+    if (state === 'error' || state === 'stale') toast(`<div><b>${esc(title)}</b><br><span class="sub">${esc(detail)}</span></div>`, e.alarm || state === 'error' ? 'bad' : 'warn');
+    else if (e.alarm) toast('<div><b>Cảnh báo bảo quản thuốc</b><br><span class="sub">' + esc(detail) + '</span></div>', 'bad');
+    else if (previous.includes('alarm') || previous.startsWith('error') || previous.startsWith('stale')) toast('<div><b>Cảm biến đã có số đo hợp lệ, trong ngưỡng đã đặt</b></div>', 'ok');
+  }
+}
+function receiveEnvironment(parts) {
+  if (!environment.connected) return;
+  const e = environment, status = parts[1], flag = parts[4];
+  const temp = Number(parts[2]), humidity = Number(parts[3]);
+  const valid = parts.length === 5 && parts[2] !== '' && parts[3] !== '' && Number.isFinite(temp) && Number.isFinite(humidity)
+    && temp >= 0 && temp <= 50 && humidity >= 0 && humidity <= 100 && (flag === '0' || flag === '1');
+  e.lastPacket = Date.now();
+  if (status === 'OK' && valid) {
+    e.status = 'ok'; e.temp = temp; e.humidity = humidity;
+    // Giữ cảnh báo qua lỗi đọc; chỉ dữ liệu hợp lệ dưới cả hai ngưỡng hồi phục mới được xóa.
+    e.alarm = flag === '1' || temp > 30 || humidity > 75 || (e.alarm && !(temp <= 29 && humidity <= 72));
+  } else {
+    e.status = status === 'WAIT' ? 'waiting' : 'error';
+    e.temp = null; e.humidity = null; e.alarm = e.alarm || flag === '1';
+  }
+  renderEnvironment();
+}
+setInterval(renderEnvironment, 1000);
+function con(t) {
+  const c = $('#serial-console');
+  if (c.dataset.i !== '1') { c.textContent = ''; c.dataset.i = '1'; }
+  let recent = c.textContent + t + '\n';
+  if (recent.length > 60000) {
+    recent = recent.slice(-60000);
+    const boundary = recent.indexOf('\n');
+    if (boundary >= 0) recent = recent.slice(boundary + 1);
+  }
+  c.textContent = recent; c.scrollTop = c.scrollHeight;
+}
+function setConn(ok) { $('#conn-badge').classList.toggle('off', !ok); $('#conn-text').textContent = ok ? 'Đã kết nối máy' : 'Chưa kết nối máy'; resetEnvironment(ok); }
+function send(line) {
+  const generation=connectionGeneration;
+  const job=()=>new Promise(res=>{
+    if (!writer || generation!==connectionGeneration) return res(false);
+    let done=false;
+    const finish=v=>{ if(done)return;done=true;clearTimeout(timer);if(ack===finish)ack=null;res(v); };
+    const timer=setTimeout(()=>{
+      finish(false); con('Hết thời gian chờ Mega. Kết quả lệnh chưa rõ; không tự gửi lại. Kiểm tra máy rồi kết nối lại.');
+      disconnect();
+    },70000);
+    ack=finish;
+    writer.write(enc.encode(line+'\n')).catch(e=>{con('Lỗi gửi: '+e.message);finish(false);disconnect();});
+    con('> '+line);
+  });
+  const queued=sendQueue.then(job,job);sendQueue=queued.catch(()=>false);return queued;
+}
+function onLine(l) {
+  if (!l) return;
+  if (l === 'OK' && ack) { const a = ack; ack = null; a(true); return; }
+  if (l.startsWith('ERR,') && ack) { const a = ack; ack = null; con('< ' + l); a(false); return; }
+  con('< ' + l);
+  const p = l.split(',');
+  if (p[0] === 'PROTO') {machineProtocol=p[1];return;}
+  if (p[0] === 'LIST') {listSeen.push(+p[1]);return;}
+  if (p[0] === 'ENV') { receiveEnvironment(p); return; }
+  if (p[0] === 'LCD' && p[1] === 'FAIL') {
+    toast('<div><b>Chưa tìm thấy LCD1602 I2C</b><br><span class="sub">Mega: SDA=20, SCL=21, VCC=5V, GND. Kiểm tra dây rồi bấm Kiểm tra máy.</span></div>', 'warn');
+  }
+  if (p[0] === 'BRIDGE' && p[1] === 'BUSY') {
+    con('ESP8266 đang được điều khiển bởi tab/máy khác. Ngắt kết nối ở máy đó trước.'); return;
+  }
+  if (p[0] === 'READY') {
+    const previouslySynced=initDone; initDone=false;
+    if (ack) {const current=ack;ack=null;current(false);}
+    resetEnvironment(!!writer);
+    if (writer) setTimeout(()=>{ if(writer) sendTime(); },2500);   // Mega vừa khởi động lại: gửi lại giờ
+  }
+  if (p[0] === 'STATUS') {
+    const clock = p[1] === '1', husky = p[2] === '1', n = +p[3], sn = clockText(+p[5]);
+    toast(`<div><b>Trạng thái máy</b><br><span class="sub">Giờ: ${clock ? 'đã đồng bộ' : 'CHƯA có'} · HuskyLens: ${husky ? 'OK' : 'LỖI'}<br>Lịch trong máy: ${n}${clock ? ' · Giờ máy: ' + sn : ''}</span></div>`, (!clock || !husky || n === 0) ? 'warn' : 'ok');
+  }
+  if (p[0] === 'HUSKY' && huskyState !== p[1]) {
+    huskyState = p[1];
+    toast(p[1] === 'OK' ? '<div><b>HuskyLens đã kết nối</b></div>'
+      : '<div><b>Không kết nối được HuskyLens</b><br><span class="sub">Kiểm tra dây SDA/SCL (chân 20, 21) và đặt Protocol Type = I2C</span></div>', p[1] === 'OK' ? 'ok' : 'bad');
+  }
+  if (p[0] === 'UNLEARNED') toast('<div><b>Thấy khuôn mặt nhưng chưa học</b><br><span class="sub">Trên HuskyLens: hướng camera vào mặt rồi nhấn nút Learn để gán ID</span></div>', 'warn');
+  if (p[0] === 'FACE') {
+    const pt = db.patients.find(x => x.faceId === +p[1]);
+    toast(pt ? `${avatar(pt)}<div><b>Đã nhận diện: ${esc(pt.name)}</b><br><span class="sub">Face ID ${p[1]}</span></div>`
+             : `<div><b>Máy nhận ra Face ID ${p[1]}</b><br><span class="sub">Chưa gán cho bệnh nhân nào trên web</span></div>`, pt ? 'info' : 'warn');
+    act(pt ? `Nhận diện khuôn mặt ${pt.name}` : `Nhận diện Face ID ${p[1]} (chưa gán bệnh nhân)`); save(); render();
+    decideFace(+p[1]);
+  }
+  if (p[0] === 'RESULT') {
+    const pt = db.patients.find(x => x.faceId === +p[1]), nm = pt ? pt.name : 'Face ID ' + p[1];
+    const M = {
+      OK: ['ok', `${nm}: máy đã nhả thuốc.`],
+      TAKEN: ['warn', `${nm} đã được cấp thuốc trong khoảng giờ này rồi.`],
+      LCDFAIL: ['bad', 'Chưa tìm thấy LCD. Kiểm tra dây và bấm Kiểm tra máy trước khi cấp thuốc.'],
+      LOGFULL: ['bad', 'Nhật ký cấp thuốc trong máy đã đầy. Máy dừng cấp mới, cần kiểm tra.'],
+      NOWINDOW: ['warn', `${nm}: hiện ngoài khoảng giờ uống đã đặt. Máy không nhả thuốc.`],
+      LOGFAULT: ['bad', 'Nhật ký trong Mega bị lỗi. Máy dừng cấp; kiểm tra trước khi sử dụng.'],
+      NODATE: ['warn', `Lịch của ${nm} chưa đến ngày bắt đầu hoặc đã hết hạn.`],
+      UNKNOWN: ['bad', `Máy chưa có lịch nào cho Face ID ${p[1]}. Máy đang có lịch cho Face ID: ${machineFaces && machineFaces.length ? machineFaces.join(', ') : 'chưa có'}. Face ID bệnh nhân phải trùng ID đã học trên HuskyLens.`],
+      NOCLOCK: ['bad', 'Máy chưa có giờ nên không nhả thuốc. Hãy kết nối lại.']
+    }[p[2]];
+    if (M) toast(`<div>${esc(M[1])}</div>`, M[0]);
+  }
+  if (p[0] === 'LOGH') {
+    const face = +p[1], slot = +p[2], fromMin=+p[3],toMin=+p[4],day=+p[5];
+    const pt = db.patients.find(x => x.faceId === face), m = db.medications.find(x => x.slot === slot);
+    db.log.push({ t: Date.now(), face, slot, fromMin,toMin,day }); db.log = db.log.slice(-300);
+    act(`Máy nhả ${m ? m.name : 'ngăn ' + slot} cho ${pt ? pt.name : 'Face ID ' + face}`); save(); render();
+  }
+}
+function connectionHint(t) { $('#conn-text').textContent=t; }
+async function initializeLink() {
+  if (!(await send('PING'))) throw new Error('ESP/USB đã nối nhưng Mega chưa trả lời. Kiểm tra D5/D6, Mega 16/17 và GND.');
+  setConn(true); initDone=true;
+  await sendTime();
+  await send('STATUS');
+  con('Đã kết nối. Web sẽ kiểm tra lịch và ra lệnh nhả thuốc khi máy nhận ra mặt.');
+}
+async function readLoop(serialPort, generation) {
+  const dec=new TextDecoder(); let buf='';
+  const ownReader=serialPort.readable.getReader(); reader=ownReader;
+  try {
+    for (;;) {
+      const {value,done}=await ownReader.read(); if(done)break;
+      if(generation!==connectionGeneration)break;
+      buf+=dec.decode(value,{stream:true});let i;
+      while((i=buf.indexOf('\n'))>=0){onLine(buf.slice(0,i).trim());buf=buf.slice(i+1);}
+      if(buf.length>4096)buf='';
+    }
+  } catch(e){ if(generation===connectionGeneration)con('USB: '+e.message); }
+  finally { try{ownReader.releaseLock();}catch(e){} }
+  if(generation===connectionGeneration)await disconnect();
+}
+async function connect() {
+  if(writer||connecting)return alert('Ngắt kết nối hiện tại trước.');
+  if(!('serial' in navigator))return alert('Mở file HTML bằng Chrome/Edge để dùng USB; hoặc dùng nút Wi-Fi.');
+  connecting=true;const generation=++connectionGeneration;
+  try {
+    port=await navigator.serial.requestPort();await port.open({baudRate:115200});
+    writer=port.writable.getWriter();readLoop(port,generation);
+    connectionHint('USB đã mở — đang chờ Mega');con('Chờ Mega khởi động...');
+    await new Promise(r=>setTimeout(r,3500));
+    if(generation!==connectionGeneration)return;
+    await initializeLink();
+  } catch(e){con('Kết nối chưa hoàn tất: '+e.message);await disconnect();}
+  finally{connecting=false;}
+}
+function normalizeHost(value) {
+  const raw=String(value||'').trim() || (location.protocol==='http:' ? location.hostname : '192.168.4.1');
+  const u=new URL(raw.includes('://')?raw:'http://'+raw);
+  if(u.username||u.password||!u.hostname||!['http:','https:','ws:','wss:'].includes(u.protocol))throw new Error('Địa chỉ không hợp lệ');
+  return u.hostname;
+}
+async function connectWifi() {
+  if(writer||connecting)return alert('Ngắt kết nối hiện tại trước.');
+  if(location.protocol==='https:')return alert('Mở http://192.168.4.1 trên Wi-Fi MediCare-Setup, hoặc mở file HTML trực tiếp. HTTPS chặn ws://.');
+  connecting=true;const generation=++connectionGeneration; let socket;
+  try {
+    const host=normalizeHost($('#esp-host').value);
+    try{localStorage.setItem('medicare_esp_host',host);}catch(e){}
+    con(`Đang kết nối ws://${host}:81 ...`);
+    socket=new WebSocket(`ws://${host}:81`);
+    socket.onmessage=ev=>{if(generation===connectionGeneration)String(ev.data).split('\n').forEach(l=>onLine(l.trim()));};
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{socket.close();reject(new Error('Không tới được ESP8266. Kiểm tra Wi-Fi/IP, VPN và quyền truy cập mạng cục bộ.'));},10000);
+      socket.onopen=()=>{clearTimeout(timer);resolve();};
+      socket.onerror=()=>{clearTimeout(timer);reject(new Error('Không kết nối được ESP8266.'));};
+      socket.onclose=()=>{clearTimeout(timer);reject(new Error('ESP8266 từ chối hoặc đã mất kết nối.'));};
+    });
+    const dec=new TextDecoder();
+    writer={write:u8=>{if(socket.readyState!==WebSocket.OPEN)return Promise.reject(new Error('WebSocket đã đóng'));socket.send(dec.decode(u8).replace(/\r?\n$/,''));return Promise.resolve();},releaseLock(){}};
+    reader=null;port={close:async()=>socket.close()};
+    socket.onclose=()=>{if(generation===connectionGeneration){con('Mất kết nối ESP8266.');disconnect();}};
+    connectionHint('Đã nối ESP8266 — đang kiểm tra Mega');
+    await initializeLink();
+  } catch(e){con(e.message);if(socket)socket.close();await disconnect();}
+  finally{connecting=false;}
+}
+async function disconnect() {
+  const oldPort=port,oldReader=reader,oldWriter=writer;
+  ++connectionGeneration;port=null;reader=null;writer=null;initDone=false;
+  clearTimeout(syncTimer);
+  if(ack){const finish=ack;ack=null;finish(false);}
+  setConn(false);
+  try{await oldReader?.cancel();}catch(e){}
+  try{oldWriter?.releaseLock();}catch(e){}
+  try{await oldPort?.close();}catch(e){}
+  con('Đã ngắt kết nối. Lệnh có kết quả chưa rõ sẽ không được tự gửi lại.');
+}
+const ALLOW_REPEAT = true;   // true = cho lấy lại nhiều lần trong một khoảng giờ (chế độ thử); false = mỗi khoảng giờ chỉ một lần
+async function sendTime() { const n=new Date(); return send(`TIME,${dayNum()},${n.getHours()},${n.getMinutes()},${n.getSeconds()}`); }
+setInterval(()=>{ if(writer && !ack) send('PING'); }, 10000);        // giữ cho Mega biết web còn mở
+setInterval(()=>{ if(writer && !ack) sendTime(); }, 60000);          // giữ đồng hồ Mega đúng
+async function decideFace(face) {
+  if (!writer) return;
+  const pt = db.patients.find(x => x.faceId === face);
+  if (!pt) { await send('SHOW,KHONG CO LICH,KIEM TRA FACE ID'); return; }
+  const nm = ascii(pt.name, 15);
+  const now = new Date(), day = dayNum(), minute = now.getHours()*60 + now.getMinutes();
+  const mine = db.schedules.filter(s => s.pid === pt.id);
+  const give = new Map(); let anyTaken = false, anyDate = false;
+  for (const s of mine) {
+    const m = med(s.mid); if (!m || !m.slot || !hasWindow(s)) continue;
+    if (inDates(s, day) || (s.from > s.to && inDates(s, day-1))) anyDate = true;
+    const anchor = windowOccurrence(s, day, minute); if (anchor === null) continue;
+    const done = db.log.some(l => l.face===face && l.slot===m.slot && l.fromMin===minutesOf(s.from) && l.toMin===minutesOf(s.to) && l.day===anchor);
+    if (done && !ALLOW_REPEAT) { anyTaken = true; continue; }
+    if (!give.has(m.slot)) give.set(m.slot, {s, m, anchor});
+  }
+  if (give.size) {
+    const slots = [...give.keys()].sort().join('+');
+    if (await send(`GIVE,${slots},${nm}`)) {
+      give.forEach(({s, m, anchor}) => {
+        db.log.push({ t: Date.now(), face, slot: m.slot, fromMin: minutesOf(s.from), toMin: minutesOf(s.to), day: anchor });
+        act(`Máy nhả ${m.name} cho ${pt.name}`);
+      });
+      db.log = db.log.slice(-300); save(); render();
+      toast(`<div>${esc(pt.name)}: đến giờ uống, máy đang nhả thuốc.</div>`, 'ok');
+    } else toast('<div>Gửi lệnh nhả thuốc không thành công. Kiểm tra kết nối.</div>', 'bad');
+    return;
+  }
+  if (!mine.length) { await send(`SHOW,KHONG CO LICH,${nm}`); toast(`<div>${esc(pt.name)} chưa có lịch uống thuốc.</div>`, 'warn'); }
+  else if (anyTaken) { await send(`SHOW,${nm},DA CAP KHOANG NAY`); toast(`<div>${esc(pt.name)} đã được cấp thuốc trong khoảng giờ này.</div>`, 'warn'); }
+  else if (anyDate) { await send(`SHOW,${nm},NGOAI KHUNG GIO`); toast(`<div>${esc(pt.name)}: hiện ngoài khoảng giờ uống.</div>`, 'warn'); }
